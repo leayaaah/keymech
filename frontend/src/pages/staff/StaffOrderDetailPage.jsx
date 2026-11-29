@@ -21,6 +21,13 @@ const nextStatusMap = {
   SHIPPING: 'COMPLETED',
 };
 
+function statusBadgeClass(status) {
+  if (status === 'COMPLETED') return 'km-badge km-badge--success';
+  if (status === 'CANCELLED') return 'km-badge km-badge--danger';
+  if (status === 'SHIPPING' || status === 'CONFIRMED') return 'km-badge km-badge--info';
+  return 'km-badge km-badge--warning';
+}
+
 /**
  * Trang Chi tiết đơn hàng Staff/Admin (Figma frames 3:104 & 3:109 modal hủy đơn).
  * - Chỉ sửa số lượng khi NEW hoặc CONFIRMED.
@@ -31,9 +38,11 @@ export default function StaffOrderDetailPage() {
   const { search } = useLocation();
   return (
     <>
-      <Link to={{ pathname: '/staff/orders', search }} className="km-auth-link km-auth-link--sm">
-        ← Về danh sách đơn hàng
-      </Link>
+      <nav className="km-portal-breadcrumb" aria-label="Breadcrumb">
+        <Link to={{ pathname: '/staff/orders', search }}>Quản lý đơn hàng</Link>
+        <span aria-hidden="true">›</span>
+        <strong style={{ color: 'var(--color-primary-deep)' }}>Chi tiết đơn hàng</strong>
+      </nav>
       <OrderDetail key={id} id={id} />
     </>
   );
@@ -134,13 +143,15 @@ function OrderDetail({ id }) {
       <div className="km-portal-top">
         <div>
           <h1 className="km-portal-title">Đơn hàng {order.orderCode}</h1>
-          <p className="km-auth-subtitle">Đặt lúc {formatDateTime(order.orderDate)}</p>
+          <p className="km-portal-subtitle">Đặt lúc {formatDateTime(order.orderDate)}</p>
         </div>
         <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-          <span className="km-badge km-badge--info">
+          <span className={statusBadgeClass(order.status)}>
+            <span className="km-badge-dot" aria-hidden="true" />
             {orderStatusLabels[order.status] || order.status}
           </span>
           <span className={order.paymentStatus === 'PAID' ? 'km-badge km-badge--success' : 'km-badge km-badge--neutral'}>
+            <span className="km-badge-dot" aria-hidden="true" />
             {paymentStatusLabels[order.paymentStatus] || order.paymentStatus}
           </span>
         </div>
@@ -176,7 +187,7 @@ function OrderDetail({ id }) {
           {canCancel && (
             <button
               type="button"
-              className="km-btn km-btn-danger"
+              className="km-btn km-btn-danger-soft"
               disabled={busy}
               onClick={() => setCancelModalOpen(true)}
             >
@@ -189,7 +200,7 @@ function OrderDetail({ id }) {
       {/* Thông tin khách hàng & giao hàng */}
       <div className="km-form-row-2">
         <section className="km-panel" style={{ padding: 'var(--space-5)' }}>
-          <h2 style={{ fontSize: 'var(--text-xl)' }}>Khách hàng</h2>
+          <h2 className="km-panel-title">Khách hàng</h2>
           <div>
             <strong>{order.customerName}</strong>
           </div>
@@ -198,7 +209,7 @@ function OrderDetail({ id }) {
         </section>
 
         <section className="km-panel" style={{ padding: 'var(--space-5)' }}>
-          <h2 style={{ fontSize: 'var(--text-xl)' }}>Người nhận</h2>
+          <h2 className="km-panel-title">Người nhận</h2>
           <div>
             <strong>{order.receiverName}</strong> • {order.receiverPhone}
           </div>
@@ -266,8 +277,16 @@ function OrderDetail({ id }) {
       {cancelModalOpen && (
         <div className="km-modal-backdrop" role="dialog" aria-modal="true">
           <div className="km-modal">
-            <h2>Xác nhận hủy đơn hàng?</h2>
-            <p className="km-auth-subtitle">
+            <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-3)' }}>
+              <span className="km-modal-alert-icon" aria-hidden="true">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                  <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z" />
+                  <path d="M12 9v4M12 17h.01" strokeLinecap="round" />
+                </svg>
+              </span>
+              <h2 style={{ margin: 0 }}>Xác nhận hủy đơn hàng?</h2>
+            </div>
+            <p className="km-portal-subtitle">
               Hủy đơn <strong>{order.orderCode}</strong> sẽ hoàn trả toàn bộ số lượng sản phẩm về tồn kho. Thao tác này không thể hoàn tác.
             </p>
             <div className="km-modal-actions">

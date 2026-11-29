@@ -12,6 +12,13 @@ import { toast } from '../../utils/toast';
 import '../../styles/auth.css';
 import '../../styles/portal.css';
 
+function customBadgeClass(status) {
+  if (status === 'COMPLETED' || status === 'ACCEPTED') return 'km-badge km-badge--success';
+  if (status === 'CANCELLED' || status === 'REJECTED') return 'km-badge km-badge--danger';
+  if (status === 'QUOTED' || status === 'IN_PROGRESS') return 'km-badge km-badge--info';
+  return 'km-badge km-badge--warning';
+}
+
 /**
  * Trang Chi tiết yêu cầu Custom phía Staff/Admin (Figma frames 3:108, 3:5903, 3:5989, 3:6075).
  * Luồng trạng thái theo kế hoạch mục 9:
@@ -117,25 +124,28 @@ export function StaffCustomRequestDetailPage() {
 
   return (
     <>
-      <Link to="/staff/custom-requests" className="km-auth-link km-auth-link--sm">
-        ← Về danh sách yêu cầu Custom
-      </Link>
+      <nav className="km-portal-breadcrumb" aria-label="Breadcrumb">
+        <Link to="/staff/custom-requests">Yêu cầu Custom</Link>
+        <span aria-hidden="true">›</span>
+        <strong style={{ color: 'var(--color-primary-deep)' }}>Chi tiết yêu cầu</strong>
+      </nav>
 
       <div className="km-portal-top">
         <div>
           <h1 className="km-portal-title">{req.requestCode || `CUS-${req.id}`}</h1>
-          <p className="km-auth-subtitle">
+          <p className="km-portal-subtitle">
             Mã khách hàng #{req.customerId}
           </p>
         </div>
-        <span className="km-badge km-badge--info">
+        <span className={customBadgeClass(req.status)}>
+          <span className="km-badge-dot" aria-hidden="true" />
           {customStatusLabels[req.status] || req.status}
         </span>
       </div>
 
       <div className="km-form-row-2">
         <section className="km-panel" style={{ padding: 'var(--space-6)' }}>
-          <h2 style={{ fontSize: 'var(--text-xl)' }}>Cấu hình yêu cầu</h2>
+          <h2 className="km-panel-title">Cấu hình yêu cầu</h2>
           <CustomConfigurationSummary request={req} />
           {req.quotedPrice != null && (
             <div style={{ fontWeight: 600, color: 'var(--color-primary)' }}>
@@ -146,7 +156,7 @@ export function StaffCustomRequestDetailPage() {
         </section>
 
         <section className="km-panel" style={{ padding: 'var(--space-6)' }}>
-          <h2 style={{ fontSize: 'var(--text-xl)' }}>Lịch sử trạng thái</h2>
+          <h2 className="km-panel-title">Lịch sử trạng thái</h2>
           {(req.history ?? []).length === 0 ? (
             <p className="km-field-hint">Chưa có lịch sử.</p>
           ) : (
@@ -170,7 +180,7 @@ export function StaffCustomRequestDetailPage() {
       {(req.status === 'PENDING' || req.status === 'QUOTED') && (
         <div className="km-form-row-2">
           <form className="km-panel" style={{ padding: 'var(--space-6)' }} onSubmit={handleSendQuote}>
-            <h2 style={{ fontSize: 'var(--text-xl)' }}>
+            <h2 className="km-panel-title">
               {req.status === 'PENDING' ? 'Lập báo giá' : 'Cập nhật báo giá'}
             </h2>
             <div className="km-field">
@@ -222,7 +232,7 @@ export function StaffCustomRequestDetailPage() {
 
           {req.status === 'PENDING' && (
             <div className="km-panel" style={{ padding: 'var(--space-6)' }}>
-              <h2 style={{ fontSize: 'var(--text-xl)' }}>Từ chối yêu cầu</h2>
+              <h2 className="km-panel-title">Từ chối yêu cầu</h2>
               <div className="km-field">
                 <label htmlFor="staff-reject-note" className="km-label">
                   Lý do từ chối <span className="km-required">*</span>
@@ -240,7 +250,7 @@ export function StaffCustomRequestDetailPage() {
               <div>
                 <button
                   type="button"
-                  className="km-btn km-btn-danger"
+                  className="km-btn km-btn-danger-soft"
                   disabled={busy}
                   onClick={() => handleTransition('REJECTED', rejectNote)}
                 >
@@ -255,7 +265,7 @@ export function StaffCustomRequestDetailPage() {
       {/* Chuyển trạng thái lắp ráp */}
       {['PENDING', 'QUOTED', 'ACCEPTED', 'IN_PROGRESS'].includes(req.status) && (
         <div className="km-panel" style={{ padding: 'var(--space-6)' }}>
-          <h2 style={{ fontSize: 'var(--text-xl)' }}>Cập nhật yêu cầu</h2>
+          <h2 className="km-panel-title">Cập nhật yêu cầu</h2>
           <div className="km-field">
             <label htmlFor="staff-progress-note" className="km-label">
               Ghi chú tiến độ
@@ -292,7 +302,7 @@ export function StaffCustomRequestDetailPage() {
             )}
             <button
               type="button"
-              className="km-btn km-btn-danger"
+              className="km-btn km-btn-danger-soft"
               disabled={busy}
               onClick={() => handleTransition('CANCELLED', statusNote)}
             >

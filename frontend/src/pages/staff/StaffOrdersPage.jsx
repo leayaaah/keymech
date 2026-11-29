@@ -27,7 +27,12 @@ export default function StaffOrdersPage() {
   return (
     <>
       <div className="km-portal-top">
-        <h1 className="km-portal-title">Quản lý đơn hàng</h1>
+        <div>
+          <h1 className="km-portal-title">Quản lý đơn hàng</h1>
+          <p className="km-portal-subtitle">
+            Tra cứu đơn hàng, xác nhận thanh toán, điều chỉnh số lượng và cập nhật tiến độ giao hàng.
+          </p>
+        </div>
       </div>
       <OrdersList key={query} params={params} setParams={setParams} />
     </>
@@ -89,6 +94,16 @@ function OrdersList({ params, setParams }) {
     setParams(next);
   }
 
+  function selectStatus(nextStatus) {
+    if (nextStatus === status) return;
+    setFilterError('');
+    const next = new URLSearchParams(params);
+    next.delete('page');
+    if (nextStatus) next.set('status', nextStatus);
+    else next.delete('status');
+    setParams(next);
+  }
+
   function goToPage(number) {
     const next = new URLSearchParams(params);
     if (number) next.set('page', number);
@@ -98,64 +113,81 @@ function OrdersList({ params, setParams }) {
 
   return (
     <>
-      <form className="km-filter-bar" onSubmit={applyFilters}>
-        <div className="km-field">
-          <label htmlFor="staff-order-kw" className="km-label">
-            Mã đơn, họ tên hoặc email
-          </label>
-          <input
-            id="staff-order-kw"
-            name="keyword"
-            className="km-input"
-            defaultValue={keyword}
-            placeholder="ORD-..."
-          />
-        </div>
-
-        <div className="km-field">
-          <label htmlFor="staff-order-status" className="km-label">
-            Trạng thái
-          </label>
-          <select id="staff-order-status" name="status" className="km-select" defaultValue={status}>
-            <option value="">Tất cả</option>
+      <div className="km-filter-bar" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 'var(--space-3)' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 'var(--space-3)' }}>
+          <div className="km-filter-pills" role="group" aria-label="Lọc theo trạng thái đơn hàng">
+            <button
+              type="button"
+              className={`km-pill-btn ${status === '' ? 'active' : ''}`}
+              onClick={() => selectStatus('')}
+            >
+              Tất cả
+            </button>
             {Object.entries(orderStatusLabels).map(([code, label]) => (
-              <option key={code} value={code}>
+              <button
+                key={code}
+                type="button"
+                className={`km-pill-btn ${status === code ? 'active' : ''}`}
+                onClick={() => selectStatus(code)}
+              >
                 {label}
-              </option>
+              </button>
             ))}
-          </select>
+          </div>
+          {result && (
+            <span className="km-panel-meta">
+              Hiển thị {(result.content ?? []).length} đơn
+            </span>
+          )}
         </div>
 
-        <div className="km-field">
-          <label htmlFor="staff-order-from" className="km-label">
-            Từ ngày
-          </label>
-          <input id="staff-order-from" name="fromDate" type="date" className="km-input" defaultValue={fromDate} />
-        </div>
+        <form onSubmit={applyFilters} style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--space-3)', alignItems: 'flex-end' }}>
+          <input type="hidden" name="status" value={status} />
 
-        <div className="km-field">
-          <label htmlFor="staff-order-to" className="km-label">
-            Đến ngày
-          </label>
-          <input id="staff-order-to" name="toDate" type="date" className="km-input" defaultValue={toDate} />
-        </div>
+          <div className="km-field">
+            <label htmlFor="staff-order-kw" className="km-label">
+              Mã đơn, họ tên hoặc email
+            </label>
+            <input
+              id="staff-order-kw"
+              name="keyword"
+              className="km-input"
+              defaultValue={keyword}
+              placeholder="ORD-..."
+            />
+          </div>
 
-        <div style={{ display: 'flex', gap: '8px' }}>
-          <button type="submit" className="km-btn km-btn-primary">
-            Tìm đơn
-          </button>
-          <button
-            type="reset"
-            className="km-btn km-btn-soft"
-            onClick={() => {
-              setFilterError('');
-              setParams({});
-            }}
-          >
-            Xóa lọc
-          </button>
-        </div>
-      </form>
+          <div className="km-field">
+            <label htmlFor="staff-order-from" className="km-label">
+              Từ ngày
+            </label>
+            <input id="staff-order-from" name="fromDate" type="date" className="km-input" defaultValue={fromDate} />
+          </div>
+
+          <div className="km-field">
+            <label htmlFor="staff-order-to" className="km-label">
+              Đến ngày
+            </label>
+            <input id="staff-order-to" name="toDate" type="date" className="km-input" defaultValue={toDate} />
+          </div>
+
+          <div style={{ display: 'flex', gap: '8px' }}>
+            <button type="submit" className="km-btn km-btn-primary">
+              Tìm đơn
+            </button>
+            <button
+              type="reset"
+              className="km-btn km-btn-soft"
+              onClick={() => {
+                setFilterError('');
+                setParams({});
+              }}
+            >
+              Xóa lọc
+            </button>
+          </div>
+        </form>
+      </div>
 
       {filterError && (
         <div role="alert" className="km-alert-error">
@@ -204,11 +236,13 @@ function OrdersList({ params, setParams }) {
                     <td role="cell" data-label="Ngày đặt">{formatDateTime(order.orderDate)}</td>
                     <td role="cell" data-label="Trạng thái">
                       <span className={statusBadgeClass(order.status)}>
+                        <span className="km-badge-dot" aria-hidden="true" />
                         {orderStatusLabels[order.status] || order.status}
                       </span>
                     </td>
                     <td role="cell" data-label="Thanh toán">
                       <span className={order.paymentStatus === 'PAID' ? 'km-badge km-badge--success' : 'km-badge km-badge--neutral'}>
+                        <span className="km-badge-dot" aria-hidden="true" />
                         {paymentStatusLabels[order.paymentStatus] || order.paymentStatus}
                       </span>
                     </td>

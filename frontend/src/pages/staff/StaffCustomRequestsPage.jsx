@@ -55,35 +55,47 @@ export function StaffCustomRequestsPage() {
     };
   }, [statusFilter, page, reloadKey]);
 
+  const selectStatus = (value) => {
+    if (value === statusFilter) return;
+    setLoading(true);
+    setPage(0);
+    setStatusFilter(value);
+  };
+
   return (
     <>
       <div className="km-portal-top">
-        <h1 className="km-portal-title">Yêu cầu Custom phím</h1>
+        <div>
+          <h1 className="km-portal-title">Yêu cầu Custom phím</h1>
+          <p className="km-portal-subtitle">
+            Tiếp nhận cấu hình khách gửi, lập báo giá, từ chối hoặc cập nhật tiến độ lắp ráp.
+          </p>
+        </div>
       </div>
 
-      <div className="km-filter-bar">
-        <div className="km-field" style={{ maxWidth: '280px' }}>
-          <label htmlFor="staff-custom-status" className="km-label">
-            Lọc theo trạng thái
-          </label>
-          <select
-            id="staff-custom-status"
-            className="km-select"
-            value={statusFilter}
-            onChange={(e) => {
-              setLoading(true);
-              setPage(0);
-              setStatusFilter(e.target.value);
-            }}
+      <div className="km-filter-bar" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
+        <div className="km-filter-pills" role="group" aria-label="Lọc theo trạng thái yêu cầu Custom">
+          <button
+            type="button"
+            className={`km-pill-btn ${statusFilter === '' ? 'active' : ''}`}
+            onClick={() => selectStatus('')}
           >
-            <option value="">Tất cả trạng thái</option>
-            {Object.entries(customStatusLabels).map(([code, label]) => (
-              <option key={code} value={code}>
-                {label}
-              </option>
-            ))}
-          </select>
+            Tất cả
+          </button>
+          {Object.entries(customStatusLabels).map(([code, label]) => (
+            <button
+              key={code}
+              type="button"
+              className={`km-pill-btn ${statusFilter === code ? 'active' : ''}`}
+              onClick={() => selectStatus(code)}
+            >
+              {label}
+            </button>
+          ))}
         </div>
+        <span className="km-panel-meta">
+          {loading ? 'Đang tải...' : `Hiển thị ${requests.length} yêu cầu`}
+        </span>
       </div>
 
       {loading ? (
@@ -136,6 +148,7 @@ export function StaffCustomRequestsPage() {
                   <td role="cell" data-label="Ngày gửi">{formatDate(req.createdAt)}</td>
                   <td role="cell" data-label="Trạng thái">
                     <span className={customBadgeClass(req.status)}>
+                      <span className="km-badge-dot" aria-hidden="true" />
                       {customStatusLabels[req.status] || req.status}
                     </span>
                   </td>

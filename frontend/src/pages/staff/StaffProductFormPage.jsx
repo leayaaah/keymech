@@ -153,10 +153,23 @@ export function StaffProductFormPage() {
 
   return (
     <>
-      <Link to="/staff/products" className="km-auth-link km-auth-link--sm">
-        ← Quay lại danh sách sản phẩm
-      </Link>
-      <h1 className="km-portal-title">{isEdit ? 'Chỉnh sửa sản phẩm' : 'Thêm sản phẩm mới'}</h1>
+      <div className="km-portal-top">
+        <div>
+          <nav className="km-portal-breadcrumb" aria-label="Breadcrumb">
+            <Link to="/staff/products">Quản lý sản phẩm</Link>
+            <span aria-hidden="true">›</span>
+            <strong style={{ color: 'var(--color-primary-deep)' }}>
+              {isEdit ? 'Chỉnh sửa sản phẩm' : 'Thêm sản phẩm mới'}
+            </strong>
+          </nav>
+          <h1 className="km-portal-title">{isEdit ? 'Chỉnh sửa sản phẩm' : 'Thêm sản phẩm mới'}</h1>
+          <p className="km-portal-subtitle">
+            {isEdit
+              ? 'Cập nhật thông tin sản phẩm, hình ảnh hoặc điều chỉnh số lượng tồn kho.'
+              : 'Nhập thông tin sản phẩm mới để thêm vào danh mục cửa hàng.'}
+          </p>
+        </div>
+      </div>
 
       <form className="km-panel" style={{ maxWidth: '820px' }} onSubmit={handleSubmit} noValidate>
         <div className="km-form-row-2">
