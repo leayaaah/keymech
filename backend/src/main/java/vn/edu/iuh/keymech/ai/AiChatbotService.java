@@ -45,6 +45,7 @@ public class AiChatbotService implements ChatbotService {
     private static final Pattern PRIVATE_INPUT = Pattern.compile(
         "@|https?://|\\b(?:\\+?84|0)(?:[ .-]*\\d){8,10}\\b"
             + "|\\b(?:ma don|don hang|so dien thoai|email|dia chi|ho ten|ten toi|ten minh)\\b");
+    private static final Pattern INTERNAL_LANGUAGE = Pattern.compile("\\b(?:tu khoa|truy van|noi dung tim kiem)\\b");
     private static final Pattern PRODUCT_CLAIM = Pattern.compile(
         "https?://|/products/|₫|\\b(?:con hang|het hang|ton kho|khuyen mai|giam gia|vnd)\\b"
             + "|\\b\\d{1,3}(?:[.,]\\d{3})+\\b|\\d[\\d.,]*\\s*(?:d|dong|trieu|tr|nghin|k)\\b");
@@ -55,6 +56,7 @@ public class AiChatbotService implements ChatbotService {
         gaming game led rgb wireless bluetooth usb silent solder lube puller
         quang optical hall effect magnetic rapid trigger membrane 96% nkro polling firmware
         remap macro telex vni housing actuation travel gasket thock clack ping
+        pho bien chay noi bat web shop
         """);
     private static final Set<String> STOP_WORDS = words("""
         a ban co khong nao gi the duoi tren toi tam khoang trieu tr nghin k dong vnd
@@ -66,7 +68,7 @@ public class AiChatbotService implements ChatbotService {
     private static final Pattern CATALOG_PHRASE = Pattern.compile(
         "\\b(?:ban phim|phu kien|ke tay|cap usb(?:[ -]c)?|cap sac|dung cu|go em|it on|am thanh|van phong"
             + "|hoc tap|khong day|mach han|quang co|quang hoc|co hoc|tu tinh|hall effect|rapid trigger|luc nhan"
-            + "|hanh trinh|diem kich hoat|tieu am|go dup|tieng viet)\\b");
+            + "|hanh trinh|diem kich hoat|tieu am|go dup|tieng viet|pho bien|ban chay|noi bat)\\b");
     // Điểm similarity của MariaDB Vector Store là 1 - cosine distance.
     private static final double PRODUCT_SIMILARITY = 0.65;
     private static final double KNOWLEDGE_SIMILARITY = 0.60;
@@ -116,7 +118,6 @@ public class AiChatbotService implements ChatbotService {
         }
         ChatResponse advice = rule.componentAdvice(criteria, context);
         if (advice != null) return advice;
-        if (criteria.isPopularKeyboardQuery()) return rule.reply(criteria, context);
 
         var attempt = providerCircuit.acquire();
         if (attempt == null) {
@@ -179,7 +180,7 @@ public class AiChatbotService implements ChatbotService {
         boolean explanation = RuleBasedChatbotService.isExplanation(question);
         boolean requiresProducts = !explanation
             && (criteria.layout() != null || criteria.minPrice() != null || criteria.budget() != null
-                || "switch".equals(criteria.category()));
+                || "switch".equals(criteria.category()) || "ban-phim-co".equals(criteria.category()));
         var eligibleIds = explanation ? List.<Long>of() : products.findAvailableCatalogIds(
             criteria.layout(), criteria.minPrice(), criteria.budget(), criteria.category());
         if (!eligibleIds.isEmpty()) providerStarted.set(true);
@@ -205,7 +206,7 @@ public class AiChatbotService implements ChatbotService {
         var generated = chat.prompt()
             .system(spec -> spec.text("{instructions}").param("instructions", systemPrompt + "\n" + answerConverter.getFormat()))
             .user("""
-            Từ khóa tư vấn: %s
+            Nội dung tìm kiếm (đã lọc): %s
             Kiến thức tham khảo:
             %s
             """.formatted(genericQuery, reference)).call().chatResponse();
@@ -224,7 +225,11 @@ public class AiChatbotService implements ChatbotService {
             log.debug("Chatbot bỏ câu trả lời AI vì nội dung rỗng");
             return catalogResult(ids, criteria);
         }
-        if (PRODUCT_CLAIM.matcher(RuleBasedChatbotService.normalize(answer.answer())).find()) {
+        String normalizedAnswer = RuleBasedChatbotService.normalize(answer.answer());
+        if (INTERNAL_LANGUAGE.matcher(normalizedAnswer).find()) {
+            return catalogResult(ids, criteria);
+        }
+        if (PRODUCT_CLAIM.matcher(normalizedAnswer).find()) {
             log.debug("Chatbot bỏ câu trả lời AI vì có giá, tình trạng hàng hoặc đường dẫn");
             return catalogResult(ids, criteria);
         }

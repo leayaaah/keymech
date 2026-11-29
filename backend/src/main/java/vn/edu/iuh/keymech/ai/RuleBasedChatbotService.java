@@ -62,6 +62,9 @@ public class RuleBasedChatbotService implements ChatbotService {
         "(?:^|\\b(?:mua|tim|goi y|tu van)\\s+)" + ACCESSORY.pattern());
     private static final Pattern KEYBOARD = Pattern.compile("\\b(?:ban phim|phim|keyboard)\\b");
     private static final Pattern KIT = Pattern.compile("\\bkit\\b");
+    private static final Pattern POPULAR = Pattern.compile("\\b(?:pho\\s+bien|ban\\s+chay|hot\\s+nhat|noi\\s+bat)\\b");
+    private static final Pattern GENERAL_KEYBOARD = Pattern.compile("(?:ban\\s+)?phim\\s+co[?.!]*");
+    private static final String NARROW_KEYBOARD = "Bạn muốn layout nào hoặc ngân sách khoảng bao nhiêu?";
 
     private final ChatProductRepository products;
     private final ChatCatalog catalog;
@@ -124,8 +127,7 @@ public class RuleBasedChatbotService implements ChatbotService {
 
     ChatResponse catalogResults(List<ChatProductResponse> matches, SearchCriteria criteria) {
         String intent = matches.isEmpty() ? "noResults" : "recommend";
-        String answerKey = !matches.isEmpty() && criteria.isPopularKeyboardQuery() ? "popularKeyboard" : intent;
-        return new ChatResponse(intents.get(answerKey) + "\n" + criteria.filterSummary(), matches, SUGGESTIONS,
+        return new ChatResponse(intents.get(intent) + "\n" + criteria.filterSummary(), matches, SUGGESTIONS,
             "rule", null, intent);
     }
 
@@ -167,8 +169,38 @@ public class RuleBasedChatbotService implements ChatbotService {
                 null, criteria.category(), Pageable.unpaged(Sort.by("price", "id"))).stream()
                 .filter(p -> matchesSwitch(p.getName(), requestedSwitch)), criteria);
         }
-        return containsAny(text, "bao hanh", "doi tra", "van chuyen", "giao hang")
-            ? response("policy", List.of()) : null;
+        if (containsAny(text, "bao hanh", "doi tra", "van chuyen", "giao hang")) {
+            return response("policy", List.of());
+        }
+        ChatResponse popular = popularAdvice(criteria);
+        if (popular != null) return popular;
+        if (GENERAL_KEYBOARD.matcher(text).matches()) {
+            var cards = products.recommend(null, null, null, null, "ban-phim-co",
+                    PageRequest.of(0, 3, Sort.by("price", "id"))).stream()
+                .map(ChatProductResponse::from).toList();
+            return keyboardSuggestions(cards.isEmpty() ? "noResults" : "recommend", cards);
+        }
+        return null;
+    }
+
+    private ChatResponse popularAdvice(SearchCriteria criteria) {
+        if (!POPULAR.matcher(criteria.text()).find()
+                || (criteria.category() != null && !"ban-phim-co".equals(criteria.category()))
+                || isExplanation(criteria.text()) || criteria.preference() != SearchCriteria.Preference.NONE) {
+            return null;
+        }
+        var ranked = products.findPopular(criteria.layout(), criteria.minPrice(), criteria.budget(),
+            criteria.term(), PageRequest.of(0, 3));
+        boolean hasSales = ranked.stream().anyMatch(product -> product.getUnitsSold() > 0);
+        var cards = ranked.stream().filter(product -> !hasSales || product.getUnitsSold() > 0)
+            .map(product -> ChatProductResponse.from(product.getProduct())).toList();
+        String key = cards.isEmpty() ? "noResults" : hasSales ? "popular" : "featuredNoSales";
+        return keyboardSuggestions(key, cards);
+    }
+
+    private ChatResponse keyboardSuggestions(String key, List<ChatProductResponse> cards) {
+        String intent = cards.isEmpty() ? "noResults" : "recommend";
+        return new ChatResponse(intents.get(key) + " " + NARROW_KEYBOARD, cards, SUGGESTIONS, "rule", null, intent);
     }
 
     private ChatResponse followUp(SearchCriteria criteria, ChatContext context) {

@@ -26,6 +26,8 @@ Khi `APP_CHATBOT_PERSONALIZATION=true`, câu hỏi chung như “Gợi ý cho m�
 
 Ngân sách có thể nhập dưới dạng `2 triệu`, `2tr`, `2000000` hoặc `2.000.000đ`. Các cách gọi `Fullsize`, `Full-size`, `Full size` và `100%` đều lọc theo layout Fullsize.
 
+Các câu hỏi như “bán chạy nhất” trả tối đa 3 bàn phím còn hàng, xếp theo số lượng trong các đơn đã thanh toán hoặc đã hoàn thành, bỏ các đơn đã hủy. Nếu các mẫu thỏa bộ lọc chưa có số bán, chatbot đưa danh sách tham khảo và báo rõ dữ liệu còn thiếu.
+
 ## GET /api/chat/history
 
 Trả `200` với mảng tin nhắn trong Session, ví dụ:

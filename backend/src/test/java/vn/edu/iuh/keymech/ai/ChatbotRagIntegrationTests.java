@@ -98,6 +98,27 @@ class ChatbotRagIntegrationTests {
         verifyCustomConversation(mvc);
 
         CHAT_BODY.set(null);
+        for (String message : List.of("bàn phím cơ phổ biến trên web", "bán chạy nhất", "hot nhất shop",
+                "bàn phím cơ", "75% phổ biến dưới 2 triệu")) {
+            var asked = mvc.perform(post("/api/chat").with(request -> {
+                request.setRemoteAddr("192.0.2.45");
+                return request;
+            }).contentType(MediaType.APPLICATION_JSON)
+                .content(JSON.writeValueAsString(Map.of("message", message))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.mode").value("rule"))
+                .andExpect(jsonPath("$.intent").value("recommend"))
+                .andReturn();
+            var response = JSON.readTree(asked.getResponse().getContentAsByteArray());
+            assertThat(response.path("products").size()).isBetween(1, 3);
+            assertThat(response.path("answer").asString()).contains("ngân sách").doesNotContain("từ khóa", "truy vấn");
+            if ("75% phổ biến dưới 2 triệu".equals(message)) {
+                assertThat(response.path("products").values())
+                    .allSatisfy(card -> assertThat(card.path("price").asInt()).isLessThanOrEqualTo(2_000_000));
+            }
+        }
+        assertThat(CHAT_BODY.get()).isNull();
+
+        CHAT_BODY.set(null);
         for (String message : List.of("Red switch khác blue switch chỗ nào", "Linear với tactile khác nhau sao",
                 "Switch quang cơ và cơ học khác chỗ nào", "Bạn ơi giúp mình với nhé")) {
             var response = chat(mvc, message, null);
@@ -127,6 +148,7 @@ class ChatbotRagIntegrationTests {
             .andExpect(jsonPath("$.products[0].price").value(1_500_000))
             .andExpect(jsonPath("$.products[0].inStock").value(true))
             .andExpect(jsonPath("$.products[0].url").value("/products/" + id));
+        assertThat(CHAT_BODY.get()).contains("Nội dung tìm kiếm (đã lọc):");
         assertThat(CHAT_BODY.get().toLowerCase()).doesNotContain("andreaprivate", "rag keychron", "keychron", "2000000");
         assertThat(QUERY_CALLS.get()).isEqualTo(1);
         assertThat(QUERY_INPUTS.get()).containsExactly("phim keychron 75%", "phim 75%");
@@ -134,6 +156,15 @@ class ChatbotRagIntegrationTests {
         assertThat(chat(mvc, "Phím 75% dưới 2 triệu", null).path("mode").asString()).isEqualTo("ai");
         assertThat(QUERY_CALLS.get()).isEqualTo(1);
         assertThat(QUERY_INPUTS.get()).containsExactly("phim 75%");
+
+        ANSWER.set("Từ khóa của bạn quá ngắn.");
+        try {
+            mvc.perform(question).andExpect(status().isOk()).andExpect(jsonPath("$.mode").value("rule"))
+                .andExpect(jsonPath("$.answer").value(org.hamcrest.Matchers.not(containsString("Từ khóa"))))
+                .andExpect(jsonPath("$.products[0].id").value(id));
+        } finally {
+            ANSWER.set(null);
+        }
 
         ANSWER.set(fixtureName + " hợp bàn nhỏ.");
         try {
