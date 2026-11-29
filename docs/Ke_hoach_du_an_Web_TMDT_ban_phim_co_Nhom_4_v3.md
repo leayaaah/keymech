@@ -106,7 +106,7 @@ Mười bốn quyết định dưới đây là nền của kế hoạch; cột 
 | Customer | C-06 | Phản hồi báo giá Custom | Đồng ý khi yêu cầu `QUOTED` (kèm giá đang xem, lệch giá hiện tại thì 409); hủy hoặc từ chối báo giá khi `PENDING` hoặc `QUOTED`; chỉ với yêu cầu của chính mình |
 | Staff | A-01 | Thêm, sửa sản phẩm | Giá > 0, tồn kho ≥ 0, danh mục đang hiện; có upload ảnh; sản phẩm mới mặc định `ACTIVE`; xem được cả sản phẩm đã ẩn để sửa |
 | Staff | A-04 | Tìm kiếm và lọc đơn hàng | Tìm theo mã đơn, tên, email; lọc theo khoảng ngày; có phân trang |
-| Staff | A-05 | Sửa số lượng mặt hàng trong đơn | Số lượng ≥ 1 và không vượt tồn kho; tính lại tổng tiền; chỉ khi đơn `NEW` hoặc `CONFIRMED`; tồn kho điều chỉnh theo phần chênh lệch |
+| Staff | A-05 | Sửa số lượng mặt hàng trong đơn | Số lượng ≥ 1 và không vượt tồn kho; tính lại tổng tiền; chỉ khi đơn `NEW` hoặc `CONFIRMED` và chưa thanh toán; tồn kho điều chỉnh theo phần chênh lệch |
 | Staff | A-06 | Cập nhật trạng thái đơn và thanh toán | Chuyển trạng thái hợp lệ; hủy đơn thì hoàn lại tồn kho; cập nhật `payment_status` |
 | Staff | A-07 | Quản lý yêu cầu Custom | Nhập báo giá, chuyển trạng thái đúng luồng (trừ bước khách đồng ý), ghi lịch sử mỗi lần chuyển |
 | Admin | A-02 | Ẩn/hiện sản phẩm | Ẩn thì biến khỏi trang công khai và không đặt được; đơn cũ vẫn hiển thị sản phẩm; hiện lại được; không xóa vật lý |
@@ -327,7 +327,7 @@ Xóa giỏ và gửi email phải nằm ngoài `placeOrder`: nếu để bên tr
 **Tồn kho khi sửa hoặc hủy đơn:**
 
 - Luồng trạng thái đơn: `NEW → CONFIRMED → SHIPPING → COMPLETED`; chỉ hủy được khi `NEW` hoặc `CONFIRMED`; `COMPLETED` và `CANCELLED` là trạng thái cuối.
-- Staff hoặc Admin sửa số lượng (chỉ khi `NEW` hoặc `CONFIRMED`): tăng thì dùng `UPDATE` có điều kiện như trên (sản phẩm đã ẩn chỉ được giảm), giảm thì cộng lại phần chênh lệch; tổng tiền tính lại.
+- Staff hoặc Admin sửa số lượng (chỉ khi `NEW` hoặc `CONFIRMED` và `UNPAID`): tăng thì dùng `UPDATE` có điều kiện như trên (sản phẩm đã ẩn chỉ được giảm), giảm thì cộng lại phần chênh lệch; tổng tiền tính lại.
 - Hủy đơn: cộng lại tồn kho cho từng dòng trong cùng transaction, kể cả sản phẩm đã ẩn.
 - Đơn cũ luôn hiển thị đủ sản phẩm đã ẩn vì không có xóa vật lý.
 

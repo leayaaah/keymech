@@ -82,6 +82,10 @@ public class StaffOrderService {
             throw new BusinessException("ORDER_NOT_EDITABLE", "Trạng thái đơn không cho phép sửa số lượng");
         }
 
+        if (order.getPaymentStatus() == PaymentStatus.PAID) {
+            throw new BusinessException("PAYMENT_NOT_EDITABLE", "Không thể sửa số lượng của đơn đã thanh toán");
+        }
+
         int delta = quantity - line.getQuantity();
         Long productId = line.getProduct().getId();
         // Kiểm tra tồn bằng UPDATE có điều kiện trước. Nếu tổng tiền sai, transaction hoàn lại phần đã trừ.

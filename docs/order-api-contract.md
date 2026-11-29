@@ -251,7 +251,7 @@ Trả `200 OK` với chi tiết đầy đủ của đơn, kể cả các dòng c
 
 #### `PUT /api/staff/orders/{id}/items/{itemId}`
 
-Sửa số lượng của dòng hàng thuộc đúng đơn khi đơn đang `NEW` hoặc `CONFIRMED`. Body JSON bắt buộc:
+Sửa số lượng của dòng hàng thuộc đúng đơn khi đơn đang `NEW` hoặc `CONFIRMED` và `UNPAID`. Body JSON bắt buộc:
 
 ```json
 {
@@ -261,7 +261,7 @@ Sửa số lượng của dòng hàng thuộc đúng đơn khi đơn đang `NEW`
 
 `quantity` là số nguyên từ 1. Backend dùng `unitPrice` đã chốt để tính `lineTotal` và `totalAmount`. Khi tăng số lượng, trừ phần chênh lệch bằng `UPDATE` có điều kiện và kiểm tra số dòng ảnh hưởng. Khi giảm, hoàn tồn phần chênh lệch. Với sản phẩm đã ẩn, thao tác thay đổi chỉ được giảm số lượng. Tồn kho, dòng hàng và tổng tiền được cập nhật cùng transaction.
 
-Trả `200 OK` với chi tiết đơn sau cập nhật. Ví dụ đổi dòng 501 từ 1 thành 2 trong mẫu trên thì `lineTotal` của dòng là `4400000` và `totalAmount` là `6390000`. Số lượng không hợp lệ trả `400 VALIDATION_ERROR`. Dòng hàng thuộc đơn khác trả `404 NOT_FOUND`. Thiếu tồn hoặc tăng số lượng sản phẩm đã ẩn trả `409 OUT_OF_STOCK`. Đơn ngoài `NEW` và `CONFIRMED` trả `409 ORDER_NOT_EDITABLE`.
+Trả `200 OK` với chi tiết đơn sau cập nhật. Ví dụ đổi dòng 501 từ 1 thành 2 trong mẫu trên thì `lineTotal` của dòng là `4400000` và `totalAmount` là `6390000`. Số lượng không hợp lệ trả `400 VALIDATION_ERROR`. Dòng hàng thuộc đơn khác trả `404 NOT_FOUND`. Thiếu tồn hoặc tăng số lượng sản phẩm đã ẩn trả `409 OUT_OF_STOCK`. Đơn ngoài `NEW` và `CONFIRMED` trả `409 ORDER_NOT_EDITABLE`. Đơn đã `PAID` ở hai trạng thái trên trả `409 PAYMENT_NOT_EDITABLE` và giữ nguyên tồn kho, số lượng và tổng tiền.
 
 ### A-06 · Trạng thái đơn và thanh toán
 
