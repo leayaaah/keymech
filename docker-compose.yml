@@ -52,6 +52,10 @@ services:
         fi
         echo "Applying C-03 migration"
         sql < /setup/04-custom-request-components.sql
+        echo "Applying VietQR transaction migration"
+        sql < /setup/05-bank-transaction.sql
+        echo "Applying order payment expiry migration"
+        sql < /setup/06-order-payment-expiry.sql
         if [ "$${KEYMECH_SEED_DEMO}" = 1 ]; then
           echo "Loading Custom demo components"
           sql < /setup/03-custom-components-dev.sql
@@ -62,6 +66,8 @@ services:
       - ./database/02-data.sql:/setup/02-data.sql:ro
       - ./database/03-custom-components-dev.sql:/setup/03-custom-components-dev.sql:ro
       - ./database/04-custom-request-components.sql:/setup/04-custom-request-components.sql:ro
+      - ./database/05-bank-transaction.sql:/setup/05-bank-transaction.sql:ro
+      - ./database/06-order-payment-expiry.sql:/setup/06-order-payment-expiry.sql:ro
   mailhog:
     image: mailhog/mailhog
     ports: ["1025:1025", "8025:8025"]

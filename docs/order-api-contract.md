@@ -8,6 +8,7 @@ Soạn ngày 13/11/2026, bổ sung hợp đồng Staff ngày 18/11/2026. Phần 
 - Xác thực bằng Session cookie. `/api/orders/**` chỉ dành cho Customer; `/api/staff/orders/**` dành cho Staff và Admin. Guest nhận 401, vai trò không phù hợp nhận 403. Customer chỉ xem đơn của chính mình; xem đơn của người khác nhận 403 theo kế hoạch.
 - Tiền là số nguyên VND trong JSON, ánh xạ `BigDecimal` ở Java. Ngày giờ là chuỗi ISO 8601 dạng `yyyy-MM-ddTHH:mm:ss` theo giờ ứng dụng.
 - `status`: `NEW`, `CONFIRMED`, `SHIPPING`, `COMPLETED`, `CANCELLED`; `paymentMethod`: `COD`, `BANK_TRANSFER`; `paymentStatus`: `UNPAID`, `PAID`.
+- Đơn cũ lưu `VIETQR` hoặc `VIETQR_DEMO` được đọc và trả về theo phương thức `BANK_TRANSFER`.
 - API danh sách mặc định `page=0`, `size=10`; `page` phải từ 0, `size` từ 1 đến 50. Giá trị ngoài khoảng trả 400 `VALIDATION_ERROR`, không tự sửa. Sắp xếp `orderDate DESC, id DESC` để thứ tự ổn định. Response luôn có `content`, `page`, `size`, `totalElements`, `totalPages`.
 - Mã lỗi dùng `{status, error, message, timestamp}`. `message` tiếng Việt; client xử lý theo `status` và `error`, không phân tích chuỗi `message`.
 - Giá, trạng thái hiển thị và tồn kho của sản phẩm luôn được đọc lại từ CSDL khi checkout. `unitPrice` trong đơn là giá chốt khi mua, không đổi khi giá sản phẩm về sau thay đổi. `productName` trong chi tiết đơn lấy từ sản phẩm hiện tại nên có thể đổi khi Staff sửa tên; schema hiện chưa lưu tên lúc mua.
@@ -34,6 +35,9 @@ Soạn ngày 13/11/2026, bổ sung hợp đồng Staff ngày 18/11/2026. Phần 
 | 409 | `INVALID_TRANSITION` | Trạng thái đơn mới không theo luồng hợp lệ |
 | 409 | `ORDER_NOT_EDITABLE` | Sửa số lượng ngoài trạng thái `NEW` hoặc `CONFIRMED` |
 | 409 | `PAYMENT_NOT_EDITABLE` | Đánh dấu đã trả cho đơn đã hủy, đổi `PAID` về `UNPAID`, đánh dấu `PAID` lần nữa hoặc hủy đơn đã trả |
+| 409 | `PAYMENT_EXPIRED` | Sự kiện thanh toán đến khi đơn đã hết 10 phút và tác vụ hủy chưa chuyển trạng thái |
+| 409 | `PAYMENT_REQUIRED` | Staff xác nhận đơn chuyển khoản mới đang chờ thanh toán |
+| 409 | `ORDER_NOT_CANCELLABLE` | Customer yêu cầu hủy đơn đã thanh toán hoặc đã chuyển khỏi trạng thái mới |
 | 500 | `INTERNAL_ERROR` | Lỗi hệ thống; không trả stack trace |
 
 Các mã lỗi này là hợp đồng cho phần nghiệp vụ; chỉ các mã của endpoint đã triển khai có code tương ứng. Không tự retry checkout sau lỗi không rõ kết quả; cần tải lại giỏ và lịch sử đơn trước.
@@ -109,6 +113,8 @@ Chi tiết đơn của Customer hiện tại. Thành công: `200 OK`.
   "paymentStatus": "UNPAID",
   "status": "NEW",
   "totalAmount": 4190000,
+  "paymentRemainingSeconds": 592,
+  "canCancel": true,
   "items": [
     {
       "id": 501,
@@ -131,6 +137,30 @@ Chi tiết đơn của Customer hiện tại. Thành công: `200 OK`.
 ```
 
 `productName` đọc từ sản phẩm hiện tại, kể cả sản phẩm đã ẩn; tên có thể đổi sau khi Staff sửa sản phẩm. `order_items` chỉ lưu snapshot đơn giá. Nếu sau này cần cố định tên lúc mua, phải đổi schema trong một PR riêng và báo nhóm. ID sai định dạng hoặc nhỏ hơn 1 trả `400 VALIDATION_ERROR`. Đơn của Customer khác trả `403 FORBIDDEN`. ID hợp lệ nhưng đơn không tồn tại trả `404 NOT_FOUND`.
+
+`paymentRemainingSeconds` là số giây do backend tính, chỉ có giá trị khác `null` cho đơn chuyển khoản mới còn `NEW` và `UNPAID` có thời hạn. Khi về 0, luồng giao diện có thể tải lại chi tiết để lấy trạng thái sau lượt quét kế tiếp. `canCancel` là quyền hủy của chủ đơn tại lúc đọc.
+
+### `PUT /api/orders/my/{id}/cancel`
+
+Chỉ Customer sở hữu đơn có quyền hủy đơn `NEW` và `UNPAID`, gồm cả COD. Yêu cầu không có body. Backend cập nhật `CANCELLED` và hoàn tồn trong cùng transaction. Lần gọi lại sau khi đơn đã hủy trả cùng trạng thái và hoàn tồn đúng một lần. Thành công trả `200` với chi tiết đơn. Guest nhận 401. Sai vai trò hoặc sai chủ đơn nhận 403. Đơn không tồn tại trả 404. Trạng thái không cho phép hủy trả 409 `ORDER_NOT_CANCELLABLE`.
+
+Đơn `BANK_TRANSFER` tạo sau thay đổi có 10 phút từ lúc đặt. Sau hạn, tác vụ nền quét mỗi 5 giây khi backend đang chạy và hủy đơn còn `NEW` và `UNPAID`. Luồng xác nhận thanh toán kiểm tra thời hạn ngay dưới khóa đơn. Staff cần xác nhận thanh toán trước khi chuyển đơn có thời hạn sang `CONFIRMED`.
+
+### `GET /api/config/payment-demo`
+
+Endpoint công khai trả `200` với `{"enabled":false}` mặc định. Giao diện dùng cờ này để hiển thị nút mô phỏng. VietQR thử nghiệm được tạo cục bộ từ mã và tổng tiền trong chi tiết đơn chuyển khoản chưa thanh toán.
+
+### `GET /api/orders/payment-recipient`
+
+Customer đã đăng nhập nhận `200` với `{"bankBin":"970436","accountNumber":"0000000000"}` lấy từ `VIETQR_BANK_BIN` và `VIETQR_ACCOUNT_NUMBER`. Hai trường là chuỗi để giữ các chữ số 0 ở đầu. Guest nhận 401. Staff và Admin nhận 403. Nếu thiếu hoặc sai định dạng cấu hình, API trả 503 `VIETQR_RECIPIENT_UNAVAILABLE`.
+
+### `POST /api/orders/my/{id}/simulate-bank-transfer`
+
+Chỉ đăng ký khi `payment.demo.enabled=true`. Customer sở hữu đơn gọi bằng Session, không gửi body. Backend khóa đơn, lấy mã đơn và tổng tiền hiện tại rồi chuyển đơn chuyển khoản đủ điều kiện sang `PAID`. Thành công trả `200` với `{"reference":"DEMO:101","result":"APPLIED"}`. Gọi lại cùng đơn trả biên nhận đã lưu. Sau khi mô phỏng, giao diện tải lại chi tiết đơn.
+
+Guest nhận 401. Staff, Admin và Customer khác nhận 403. ID không hợp lệ trả 400, đơn không tồn tại trả 404. Đơn COD, đơn hủy hoặc đơn đã được xác nhận bằng luồng khác trả 409 `PAYMENT_NOT_EDITABLE`. Khi demo tắt, endpoint mô phỏng không có trong bảng ánh xạ.
+
+Handler nội bộ `handleBankWebhook` ghi kết quả `APPLIED`, `ORDER_NOT_FOUND`, `WRONG_PAYMENT_METHOD`, `ORDER_CANCELLED`, `PAYMENT_EXPIRED`, `AMOUNT_MISMATCH` hoặc `ALREADY_PAID` vào `bank_transaction`. Sự kiện lặp có cùng mã đơn và số tiền trả kết quả ban đầu. Cùng mã tham chiếu với nội dung khác gây xung đột `BANK_REFERENCE_CONFLICT`. Mã bắt đầu bằng `DEMO:` và `STAFF:` dành cho các xác nhận nội bộ. Lịch sử ghi nguồn `SIMULATED` hoặc `STAFF`, kể cả khi Staff xác nhận COD.
 
 ## Staff và Admin
 

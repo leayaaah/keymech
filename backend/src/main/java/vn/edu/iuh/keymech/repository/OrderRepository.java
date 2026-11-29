@@ -2,6 +2,7 @@ package vn.edu.iuh.keymech.repository;
 
 import jakarta.persistence.LockModeType;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -52,4 +53,16 @@ public interface OrderRepository extends Repository<Order, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT o FROM Order o WHERE o.id = :id")
     Optional<Order> findLockedById(@Param("id") Long id);
+
+    @Query("SELECT o.id FROM Order o WHERE o.orderCode = :code")
+    Optional<Long> findIdByOrderCode(@Param("code") String code);
+
+    @Query("""
+        SELECT o.id FROM Order o
+        WHERE o.status = vn.edu.iuh.keymech.model.enums.OrderStatus.NEW
+          AND o.paymentStatus = vn.edu.iuh.keymech.model.enums.PaymentStatus.UNPAID
+          AND o.paymentExpiresAt <= :now
+        ORDER BY o.paymentExpiresAt, o.id
+        """)
+    List<Long> findDuePaymentIds(@Param("now") LocalDateTime now, Pageable limit);
 }

@@ -1,0 +1,78 @@
+{
+  "info": {
+    "name": "KeyMech C-02 — API VietQR demo",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8080" },
+    { "key": "expectedDemoEnabled", "value": "false" }
+  ],
+  "item": [
+    {
+      "name": "Cấu hình VietQR demo công khai",
+      "event": [{
+        "listen": "test",
+        "script": {
+          "exec": [
+            "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+            "pm.test('Cờ demo khớp cấu hình', () => {",
+            "  pm.expect(pm.response.json()).to.deep.equal({enabled: pm.variables.get('expectedDemoEnabled') === 'true'});",
+            "});"
+          ]
+        }
+      }],
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/config/payment-demo"
+      }
+    },
+    {
+      "name": "Guest không thể xem tài khoản nhận VietQR",
+      "event": [{
+        "listen": "test",
+        "script": {
+          "exec": [
+            "pm.test('HTTP 401', () => pm.response.to.have.status(401));",
+            "pm.test('Mã lỗi UNAUTHORIZED', () => pm.expect(pm.response.json().error).to.equal('UNAUTHORIZED'));"
+          ]
+        }
+      }],
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/orders/payment-recipient"
+      }
+    },
+    {
+      "name": "Guest không thể hủy đơn Customer",
+      "event": [{
+        "listen": "test",
+        "script": {
+          "exec": [
+            "pm.test('HTTP 401', () => pm.response.to.have.status(401));",
+            "pm.test('Mã lỗi UNAUTHORIZED', () => pm.expect(pm.response.json().error).to.equal('UNAUTHORIZED'));"
+          ]
+        }
+      }],
+      "request": {
+        "method": "PUT",
+        "url": "{{baseUrl}}/api/orders/my/1/cancel"
+      }
+    },
+    {
+      "name": "Guest không thể mô phỏng chuyển khoản",
+      "event": [{
+        "listen": "test",
+        "script": {
+          "exec": [
+            "pm.test('HTTP 401', () => pm.response.to.have.status(401));",
+            "pm.test('Mã lỗi UNAUTHORIZED', () => pm.expect(pm.response.json().error).to.equal('UNAUTHORIZED'));"
+          ]
+        }
+      }],
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/orders/my/1/simulate-bank-transfer"
+      }
+    }
+  ]
+}

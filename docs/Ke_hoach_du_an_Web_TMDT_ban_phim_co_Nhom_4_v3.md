@@ -101,7 +101,7 @@ Mười bốn quyết định dưới đây là nền của kế hoạch; cột 
 | Customer | C-01 | Đăng nhập, đăng xuất | Mọi vai trò dùng chung; sai thông tin hoặc tài khoản bị ẩn báo lỗi chung; giỏ của Guest được giữ lại sau khi Customer đăng nhập (Staff và Admin thì giỏ bị xóa) |
 | Customer | C-02 | Đặt hàng và thanh toán | Giỏ không rỗng; nhập địa chỉ, số điện thoại, phương thức; một transaction tạo đơn, trừ tồn, gửi email, xóa giỏ; lỗi thì rollback và giữ giỏ |
 | Customer | C-03 | Gửi yêu cầu Custom | Chọn kit và linh kiện tương thích đang bán từ danh mục; trạng thái `PENDING`; trả mã yêu cầu |
-| Customer | C-04 | Xem đơn hàng và tiến độ Custom của mình | Chỉ xem dữ liệu của chính mình; dữ liệu của người khác trả 403 |
+| Customer | C-04 | Xem đơn hàng và tiến độ Custom của mình | Chỉ xem dữ liệu của chính mình; dữ liệu của người khác trả 403; API cho chủ đơn hủy đơn `NEW` và `UNPAID` |
 | Customer | C-05 | Đổi mật khẩu | Nhập mật khẩu cũ và mới; sai mật khẩu cũ trả 400; mật khẩu mới ≥ 8 ký tự, băm BCrypt; chỉ Customer |
 | Customer | C-06 | Phản hồi báo giá Custom | Đồng ý khi yêu cầu `QUOTED` (kèm giá đang xem, lệch giá hiện tại thì 409); hủy hoặc từ chối báo giá khi `PENDING` hoặc `QUOTED`; chỉ với yêu cầu của chính mình |
 | Staff | A-01 | Thêm, sửa sản phẩm | Giá > 0, tồn kho ≥ 0, danh mục đang hiện; có upload ảnh; sản phẩm mới mặc định `ACTIVE`; xem được cả sản phẩm đã ẩn để sửa |
@@ -593,6 +593,7 @@ Người viết chức năng không nên là người kiểm thử duy nhất c�
 | TC-BOT-08 | “Phím 75% dưới 2 triệu” | Chỉ trả sản phẩm đang hiện có `layout = 75%` và giá ≤ 2.000.000, giá lấy từ CSDL | 4 |
 | TC-CART-07 | Guest POST giỏ lần đầu | 200, không bị 403 do CSRF | 6 |
 | TC-PAY-10 | Thanh toán bằng chuyển khoản, Staff hoặc Admin xác nhận | `payment_status` từ `UNPAID` sang `PAID` | 7 |
+| TC-VIETQR-01 đến TC-VIETQR-09 | Sự kiện VietQR demo, lưu lịch sử, xử lý đồng thời, kiểm tra API theo cấu hình, vai trò và chủ đơn, đọc đơn VietQR cũ | Lưu kết quả kể cả khi không khớp, chỉ một lần xác nhận thành công, cập nhật đơn và giao dịch cùng commit hoặc rollback, đọc đơn cũ dưới dạng chuyển khoản | 7 |
 | TC-SEC-08 | Customer gọi `/api/staff/orders` | 403 | Staff |
 | TC-SEC-09 | Staff đổi trạng thái đơn và nhập báo giá Custom | 200 | Staff |
 | TC-SEC-10 | Staff gọi `/api/admin/users`, `PUT /api/admin/products/{id}/visibility` hoặc `/api/admin/dashboard` | 403 | Staff |
@@ -648,6 +649,8 @@ Người viết chức năng không nên là người kiểm thử duy nhất c�
 | `GEMINI_API_KEY` | Khóa Gemini Developer API, không đưa vào Git |
 | `GEMINI_CHAT_MODEL` | Model chat Gemini, mặc định `gemini-3.5-flash-lite` |
 | `APP_CHATBOT_MODE` | `rule` (mặc định cho demo) hoặc `ai` |
+| `PAYMENT_DEMO_ENABLED` | Mặc định `false`. Chỉ bật mô phỏng VietQR trên CSDL demo riêng. |
+| `VIETQR_BANK_BIN`, `VIETQR_ACCOUNT_NUMBER` | BIN và số tài khoản dùng để tạo VietQR thử nghiệm. Giữ nguyên số 0 ở đầu tài khoản. |
 
 Dùng ba profile: `dev`, `test`, `prod` (demo cuối).
 
@@ -821,7 +824,7 @@ Cả 8 blocker đã có chỗ xử lý trong thiết kế; còn 7 câu hỏi c�
 | --- | --- | --- |
 | 1 | Giảng viên có chấp nhận tách thêm vai trò Staff so với đề gốc 3 vai trò? Nếu không, gộp Staff về Admin theo phương án dự phòng của R14 | Mốc M1 |
 | 2 | Ngày nộp, định dạng báo cáo và slide, có bắt buộc sơ đồ UML hay không | Mốc M1 |
-| 3 | Use case “Hủy đơn hàng” trong SRS: Customer tự hủy đơn `NEW` hay chỉ Staff hủy như kế hoạch hiện tại? Nếu Customer tự hủy, thêm `PUT /api/orders/my/{id}/cancel` (kiểm tra chủ sở hữu, hoàn tồn kho) | Sprint 3 |
+| 3 | Customer tự hủy đơn `NEW` và `UNPAID` qua `PUT /api/orders/my/{id}/cancel`. API kiểm tra chủ sở hữu và hoàn tồn kho. | Đã chốt phần logic |
 | 4 | Admin có được vào khu Staff (xử lý đơn, Custom) hay chỉ Staff? Kế hoạch đang cho phép; nếu không, `/api/staff/**` chuyển sang `hasRole("STAFF")` | Mốc M1 |
 | 5 | Phiên bản Spring Boot, Spring AI và JDK: Spring AI 2.0.x yêu cầu Spring Boot 4.x (JDK 17 trở lên, khuyến nghị 21); Spring AI 1.1.x đi với Spring Boot 3.5.x, nhánh này đã hết hỗ trợ mã nguồn mở từ 30/06/2026. Đề xuất Boot 4.x, Spring AI 2.0.x, JDK 21 nếu cả nhóm quen; cú pháp Spring Security đổi theo (6 hoặc 7) | Mốc M1 (sau spike) |
 | 6 | Quy định “không dùng Function” có áp dụng cho hàm dựng sẵn `VEC_DISTANCE` mà MariaDB Vector Store gọi không? Nếu có, dùng `SimpleVectorStore` | Mốc M1 |

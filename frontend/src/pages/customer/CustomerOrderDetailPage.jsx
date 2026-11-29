@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { orderApi } from '../../api/orderApi';
 import ErrorState from '../../components/ErrorState';
@@ -11,6 +11,8 @@ import {
   paymentStatusLabels,
 } from '../../utils/orderLabels';
 import '../../styles/auth.css';
+
+const VietQrPayment = lazy(() => import('./VietQrPayment'));
 
 function statusBadgeClass(status) {
   if (status === 'COMPLETED') return 'km-badge km-badge--success';
@@ -74,6 +76,14 @@ function OrderDetail({ id, success }) {
     return <Loading message="Đang tải chi tiết đơn hàng..." />;
   }
 
+  const paymentPanel = order.paymentMethod === 'BANK_TRANSFER'
+    && order.paymentStatus === 'UNPAID' && order.status !== 'CANCELLED'
+    && (
+      <Suspense fallback={null}>
+        <VietQrPayment order={order} onOrderUpdate={setOrder} />
+      </Suspense>
+    );
+
   if (success) {
     return (
       <div className="km-success-card">
@@ -105,6 +115,8 @@ function OrderDetail({ id, success }) {
           </div>
           <div>{order.shippingAddress}</div>
         </div>
+
+        {paymentPanel}
 
         <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', marginTop: '8px' }}>
           <Link to={`/customer/orders/${order.id}`} className="km-btn km-btn-primary">
@@ -174,6 +186,8 @@ function OrderDetail({ id, success }) {
           </div>
         </div>
       </section>
+
+      {paymentPanel}
 
       <section className="km-panel" style={{ padding: 'var(--space-6)' }}>
         <h2 style={{ fontSize: 'var(--text-xl)' }}>Sản phẩm trong đơn</h2>

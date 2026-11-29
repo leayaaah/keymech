@@ -1,5 +1,6 @@
 package vn.edu.iuh.keymech.service;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
@@ -7,6 +8,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import vn.edu.iuh.keymech.dto.CustomerOrderResponse;
 import vn.edu.iuh.keymech.dto.OrderLineResponse;
@@ -14,6 +16,7 @@ import vn.edu.iuh.keymech.dto.PageResponse;
 import vn.edu.iuh.keymech.exception.BusinessException;
 import vn.edu.iuh.keymech.exception.ResourceNotFoundException;
 import vn.edu.iuh.keymech.model.Order;
+import vn.edu.iuh.keymech.model.enums.OrderStatus;
 import vn.edu.iuh.keymech.repository.OrderRepository;
 
 @Service
@@ -22,9 +25,11 @@ public class CustomerOrderService {
     private static final Sort ORDER_SORT = Sort.by(Sort.Direction.DESC, "orderDate", "id");
 
     private final OrderRepository orders;
+    private final OrderCancellationService cancellations;
 
-    public CustomerOrderService(OrderRepository orders) {
+    public CustomerOrderService(OrderRepository orders, OrderCancellationService cancellations) {
         this.orders = orders;
+        this.cancellations = cancellations;
     }
 
     @Transactional(readOnly = true)
@@ -44,18 +49,46 @@ public class CustomerOrderService {
 
     @Transactional(readOnly = true)
     public CustomerOrderResponse detail(long userId, long id) {
-        if (id < 1) {
-            throw new BusinessException(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", "Mã đơn hàng phải là số nguyên dương");
-        }
+        requirePositiveOrderId(id);
         Order order = orders.findByIdAndUserId(id, userId).orElseThrow(() -> {
             if (orders.existsById(id)) {
                 return new AccessDeniedException("Bạn không có quyền xem đơn hàng này");
             }
             return new ResourceNotFoundException("Không tìm thấy đơn hàng");
         });
+        return toDetail(order);
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public CustomerOrderResponse cancel(long userId, long id) {
+        requirePositiveOrderId(id);
+        Order order = orders.findLockedById(id)
+            .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy đơn hàng"));
+        if (!order.getUser().getId().equals(userId)) {
+            throw new AccessDeniedException("Bạn không có quyền hủy đơn hàng này");
+        }
+        if (order.getStatus() == OrderStatus.CANCELLED) {
+            return toDetail(order);
+        }
+        if (!OrderCancellationService.canCustomerCancel(order)) {
+            throw new BusinessException("ORDER_NOT_CANCELLABLE", "Chỉ có thể hủy đơn mới chưa thanh toán");
+        }
+        cancellations.cancelLocked(order);
+        return toDetail(order);
+    }
+
+    private static void requirePositiveOrderId(long id) {
+        if (id < 1) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", "Mã đơn hàng phải là số nguyên dương");
+        }
+    }
+
+    private static CustomerOrderResponse toDetail(Order order) {
         return new CustomerOrderResponse(order.getId(), order.getOrderCode(), order.getOrderDate(),
             order.getReceiverName(), order.getReceiverPhone(), order.getShippingAddress(), order.getPaymentMethod(),
             order.getPaymentStatus(), order.getStatus(), order.getTotalAmount(),
-            OrderLineResponse.fromItems(order.getItems()));
+            OrderLineResponse.fromItems(order.getItems()),
+            OrderCancellationService.remainingPaymentSeconds(order, LocalDateTime.now()),
+            OrderCancellationService.canCustomerCancel(order));
     }
 }

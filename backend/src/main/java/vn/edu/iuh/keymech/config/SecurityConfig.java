@@ -76,6 +76,7 @@ public class SecurityConfig {
             .requestMatchers("/api/staff/**").hasAnyRole("STAFF", "ADMIN")
             .requestMatchers("/api/orders/**", "/api/custom-requests/**", "/api/users/me/**").hasRole("CUSTOMER")
             .requestMatchers("/api/cart/**").access(cartAccess)
+            .requestMatchers(HttpMethod.GET, "/api/config/payment-demo").permitAll()
             .requestMatchers("/api/auth/**", "/api/products/**", "/api/categories/**",
                              "/api/chat/**", "/uploads/**").permitAll()
             // React áp dụng ProtectedRoute sau khi tải HTML. Quyền API được kiểm tra ở trên.

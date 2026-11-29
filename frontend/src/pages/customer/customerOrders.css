@@ -111,3 +111,31 @@
   background: #475569;
   cursor: not-allowed;
 }
+.km-vietqr {
+  display: flex;
+  flex-flow: row wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-4);
+  text-align: left;
+}
+
+.km-vietqr dl {
+  display: grid;
+  grid-template-columns: auto auto;
+  justify-content: start;
+  gap: var(--space-2) var(--space-4);
+}
+
+.km-vietqr dd {
+  margin: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.km-vietqr canvas {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  background: white;
+}

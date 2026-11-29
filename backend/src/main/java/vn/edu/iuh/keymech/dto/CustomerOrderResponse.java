@@ -12,7 +12,8 @@ public record CustomerOrderResponse(
     Long id, String orderCode,
     @JsonFormat(pattern = "uuuu-MM-dd'T'HH:mm:ss") LocalDateTime orderDate,
     String receiverName, String receiverPhone, String shippingAddress, PaymentMethod paymentMethod,
-    PaymentStatus paymentStatus, OrderStatus status, BigDecimal totalAmount, List<OrderLineResponse> items
+    PaymentStatus paymentStatus, OrderStatus status, BigDecimal totalAmount, List<OrderLineResponse> items,
+    Long paymentRemainingSeconds, boolean canCancel
 ) {
     public record Summary(
         Long id, String orderCode,
