@@ -18,6 +18,7 @@ import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import vn.edu.iuh.keymech.ai.ChatPersonalization;
 import vn.edu.iuh.keymech.ai.ChatbotService;
 import vn.edu.iuh.keymech.dto.ChatContext;
 import vn.edu.iuh.keymech.dto.ChatResponse;
@@ -34,7 +35,7 @@ class ChatControllerTest {
 
     @BeforeEach
     void setUp() {
-        mvc = MockMvcBuilders.standaloneSetup(new ChatController(chatbot, limiter))
+        mvc = MockMvcBuilders.standaloneSetup(new ChatController(chatbot, limiter, org.mockito.Mockito.mock(ChatPersonalization.class)))
             .setControllerAdvice(new GlobalExceptionHandler()).build();
     }
 

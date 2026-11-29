@@ -27,6 +27,11 @@ public interface ChatProductRepository extends Repository<Product, Long> {
     @Query(PUBLIC_PRODUCTS)
     List<Product> findPublicProducts();
 
+    @Query(PUBLIC_PRODUCTS + " AND p.stockQuantity > 0"
+        + " AND (c.name IN :categories OR p.layout IN :layouts OR p.switchType IN :switchTypes OR p.brand IN :brands)")
+    List<Product> findInterestMatches(@Param("categories") List<String> categories, @Param("layouts") List<String> layouts,
+                                      @Param("switchTypes") List<String> switchTypes, @Param("brands") List<String> brands);
+
     @Query(PUBLIC_PRODUCTS + " AND p.id = :id")
     Optional<Product> findPublicProduct(@Param("id") long id);
 

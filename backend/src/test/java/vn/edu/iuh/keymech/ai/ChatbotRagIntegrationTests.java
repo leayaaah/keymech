@@ -257,11 +257,17 @@ class ChatbotRagIntegrationTests {
         assertThat(knowledge.path("mode").asString()).isEqualTo("ai");
         assertThat(knowledge.path("context")).isEqualTo(build.path("context"));
         var followUp = chat(mvc, "Dưới 3tr có không", knowledge.path("context"));
-        assertThat(followUp.path("intent").asString()).isEqualTo("customAlternatives");
         assertThat(followUp.path("context").path("budget").asInt()).isEqualTo(3_000_000);
-        assertThat(followUp.path("answer").asString()).contains("vượt ít nhất 2.430.000", "Cherry MX Red", "có hot-swap");
-        assertThat(followUp.path("products").values().stream().map(card -> card.path("price").asInt()))
-            .containsExactly(1_590_000, 1_890_000, 2_200_000);
+        var prices = followUp.path("products").values().stream().map(card -> card.path("price").asInt());
+        if (count("SELECT COUNT(*) FROM products WHERE name = 'KeyMech Demo KM75 Barebone 75%' AND status = 'ACTIVE'") > 0) {
+            assertThat(followUp.path("intent").asString()).isEqualTo("customBuild");
+            assertThat(followUp.path("answer").asString()).contains("KM75 Barebone", "Cherry MX Red", "2.695.000");
+            assertThat(prices).containsExactly(850_000, 480_000, 140_000, 265_000);
+        } else {
+            assertThat(followUp.path("intent").asString()).isEqualTo("customAlternatives");
+            assertThat(followUp.path("answer").asString()).contains("vượt ít nhất 2.430.000", "Cherry MX Red", "có hot-swap");
+            assertThat(prices).containsExactly(1_590_000, 1_890_000, 2_200_000);
+        }
         assertThat(chat(mvc, "Có không nào dưới 3tr?", null).path("intent").asString()).isEqualTo("clarify");
         assertThat(chat(mvc, "Phím 65% dưới 2 triệu", followUp.path("context")).path("context").isNull()).isTrue();
     }
