@@ -5,6 +5,7 @@ import Loading from '../../components/Loading';
 import ErrorState from '../../components/ErrorState';
 import formatVND from '../../utils/formatVND';
 import CustomConfigurationSummary from '../../components/CustomConfigurationSummary';
+import StatusStepper from '../../components/StatusStepper';
 import { formatDateTime } from '../../utils/formatDate';
 import { customStatusLabels } from '../../utils/orderLabels';
 import { getFeatureErrorMessage } from '../../utils/apiError';
@@ -134,7 +135,7 @@ export function StaffCustomRequestDetailPage() {
         <div>
           <h1 className="km-portal-title">{req.requestCode || `CUS-${req.id}`}</h1>
           <p className="km-portal-subtitle">
-            Mã khách hàng #{req.customerId}
+            Mã khách hàng #{req.customerId} • Ngày gửi: {formatDateTime(req.createdAt)}
           </p>
         </div>
         <span className={customBadgeClass(req.status)}>
@@ -143,92 +144,174 @@ export function StaffCustomRequestDetailPage() {
         </span>
       </div>
 
-      <div className="km-form-row-2">
-        <section className="km-panel" style={{ padding: 'var(--space-6)' }}>
-          <h2 className="km-panel-title">Cấu hình yêu cầu</h2>
-          <CustomConfigurationSummary request={req} />
-          {req.quotedPrice != null && (
-            <div style={{ fontWeight: 600, color: 'var(--color-primary)' }}>
-              {req.status === 'PENDING' ? 'Giá đã lưu' : 'Giá đã báo'}: {formatVND(req.quotedPrice)}
-            </div>
-          )}
-          {req.note && <p className="km-field-hint">Ghi chú khách: {req.note}</p>}
-        </section>
+      <StatusStepper type="custom" status={req.status} />
 
-        <section className="km-panel" style={{ padding: 'var(--space-6)' }}>
-          <h2 className="km-panel-title">Lịch sử trạng thái</h2>
-          {(req.history ?? []).length === 0 ? (
-            <p className="km-field-hint">Chưa có lịch sử.</p>
-          ) : (
-            (req.history ?? []).map((h) => (
-              <div key={h.id} style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-                <span style={{ color: 'var(--color-primary)', fontSize: 'var(--text-xs)', fontWeight: 600 }}>
-                  ● {formatDateTime(h.createdAt)}
-                </span>
-                <strong style={{ fontSize: 'var(--text-sm)' }}>
-                  {h.fromStatus ? `${customStatusLabels[h.fromStatus] || h.fromStatus} → ` : ''}
-                  {customStatusLabels[h.toStatus] || h.toStatus}
-                </strong>
-                {h.note && <span className="km-field-hint">{h.note}</span>}
+      <div className="km-dashboard-split">
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-5)', minWidth: 0 }}>
+          <section className="km-panel" style={{ padding: 'var(--space-6)' }}>
+            <h2 className="km-panel-title">Cấu hình Custom yêu cầu</h2>
+            <CustomConfigurationSummary request={req} />
+            {req.note && (
+              <div style={{ paddingTop: '8px', borderTop: '1px solid var(--color-border-subtle)' }}>
+                <div className="km-field-hint" style={{ fontWeight: 600, marginBottom: '4px' }}>
+                  Ghi chú của khách hàng
+                </div>
+                <p style={{ margin: 0, fontSize: 'var(--text-sm)', color: 'var(--color-text)' }}>
+                  {req.note}
+                </p>
               </div>
-            ))
-          )}
-        </section>
-      </div>
+            )}
+          </section>
 
-      {/* Form báo giá & từ chối khi PENDING (hoặc cập nhật báo giá khi QUOTED) */}
-      {(req.status === 'PENDING' || req.status === 'QUOTED') && (
-        <div className="km-form-row-2">
-          <form className="km-panel" style={{ padding: 'var(--space-6)' }} onSubmit={handleSendQuote}>
-            <h2 className="km-panel-title">
-              {req.status === 'PENDING' ? 'Lập báo giá' : 'Cập nhật báo giá'}
-            </h2>
-            <div className="km-field">
-              <label htmlFor="staff-quote-price" className="km-label">
-                Giá báo (₫) <span className="km-required">*</span>
-              </label>
-              <input
-                id="staff-quote-price"
-                type="number"
-                min={1}
-                step={1}
-                className="km-input"
-                value={quotedPrice}
-                onChange={(e) => setQuotedPrice(e.target.value)}
-                placeholder="2650000"
-              />
+          <section className="km-panel" style={{ padding: 'var(--space-6)' }}>
+            <h2 className="km-panel-title">Lịch sử thẩm định &amp; tiến độ</h2>
+            {(req.history ?? []).length === 0 ? (
+              <p className="km-field-hint">Chưa có lịch sử.</p>
+            ) : (
+              <ul className="km-timeline">
+                {req.history.map((h) => (
+                  <li key={h.id} className="km-timeline-item">
+                    <span className="km-timeline-dot" aria-hidden="true" />
+                    <div className="km-timeline-content">
+                      <span className="km-timeline-date">{formatDateTime(h.createdAt)}</span>
+                      <strong style={{ fontSize: 'var(--text-sm)' }}>
+                        {h.fromStatus ? `${customStatusLabels[h.fromStatus] || h.fromStatus} → ` : ''}
+                        {customStatusLabels[h.toStatus] || h.toStatus}
+                      </strong>
+                      {h.note && <span className="km-field-hint">{h.note}</span>}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        </div>
+
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-5)', minWidth: 0 }}>
+          <section className="km-panel" style={{ padding: 'var(--space-5)' }}>
+            <h2 className="km-panel-title">Thông tin tóm tắt</h2>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: '12px' }}>
+              <div>
+                <div className="km-field-hint">Khách hàng</div>
+                <strong>#{req.customerId}</strong>
+              </div>
+              <div>
+                <div className="km-field-hint">
+                  {req.status === 'PENDING' ? 'Giá đã lưu' : 'Báo giá'}
+                </div>
+                <strong className="km-tabular" style={{ color: 'var(--color-primary-deep)' }}>
+                  {req.quotedPrice != null ? formatVND(req.quotedPrice) : 'Chưa báo giá'}
+                </strong>
+              </div>
             </div>
-            <div className="km-field">
-              <label htmlFor="staff-quote-note" className="km-label">
-                Ghi chú báo giá
-              </label>
-              <textarea
-                id="staff-quote-note"
-                rows={3}
-                maxLength={500}
-                className="km-textarea"
-                value={quoteNote}
-                onChange={(e) => setQuoteNote(e.target.value)}
-                placeholder="Chi tiết linh kiện, công lắp ráp, thời gian dự kiến..."
-              />
-            </div>
-            <div className="km-action-row">
-              <button type="submit" className="km-btn km-btn-primary" disabled={busy}>
-                {req.status === 'PENDING' ? 'Lưu báo giá' : 'Cập nhật báo giá'}
-              </button>
-              {req.status === 'PENDING' && (
+            {req.quoteNote && (
+              <div className="km-field-hint">
+                Ghi chú báo giá: {req.quoteNote}
+              </div>
+            )}
+          </section>
+
+          {(req.status === 'PENDING' || req.status === 'QUOTED') && (
+            <form className="km-panel" style={{ padding: 'var(--space-6)' }} onSubmit={handleSendQuote}>
+              <h2 className="km-panel-title">
+                {req.status === 'PENDING' ? 'Lập báo giá' : 'Cập nhật báo giá'}
+              </h2>
+              <div className="km-field">
+                <label htmlFor="staff-quote-price" className="km-label">
+                  Giá báo (₫) <span className="km-required">*</span>
+                </label>
+                <input
+                  id="staff-quote-price"
+                  type="number"
+                  min={1}
+                  step={1}
+                  className="km-input"
+                  value={quotedPrice}
+                  onChange={(e) => setQuotedPrice(e.target.value)}
+                  placeholder="2650000"
+                />
+              </div>
+              <div className="km-field">
+                <label htmlFor="staff-quote-note" className="km-label">
+                  Ghi chú báo giá
+                </label>
+                <textarea
+                  id="staff-quote-note"
+                  rows={3}
+                  maxLength={500}
+                  className="km-textarea"
+                  value={quoteNote}
+                  onChange={(e) => setQuoteNote(e.target.value)}
+                  placeholder="Chi tiết linh kiện, công lắp ráp, thời gian dự kiến..."
+                />
+              </div>
+              <div className="km-action-row">
+                <button type="submit" className="km-btn km-btn-primary" disabled={busy}>
+                  {req.status === 'PENDING' ? 'Lưu báo giá' : 'Cập nhật báo giá'}
+                </button>
+                {req.status === 'PENDING' && (
+                  <button
+                    type="button"
+                    className="km-btn km-btn-primary"
+                    disabled={busy || req.quotedPrice == null || Number(quotedPrice) !== Number(req.quotedPrice)
+                      || quoteNote.trim() !== (req.quoteNote ?? '')}
+                    onClick={() => handleTransition('QUOTED', '')}
+                  >
+                    Gửi báo giá
+                  </button>
+                )}
+              </div>
+            </form>
+          )}
+
+          {['PENDING', 'QUOTED', 'ACCEPTED', 'IN_PROGRESS'].includes(req.status) && (
+            <div className="km-panel" style={{ padding: 'var(--space-6)' }}>
+              <h2 className="km-panel-title">Cập nhật tiến độ &amp; xử lý</h2>
+              <div className="km-field">
+                <label htmlFor="staff-progress-note" className="km-label">
+                  Ghi chú tiến độ
+                </label>
+                <input
+                  id="staff-progress-note"
+                  maxLength={500}
+                  className="km-input"
+                  value={statusNote}
+                  onChange={(e) => setStatusNote(e.target.value)}
+                  placeholder="Ghi chú tùy chọn..."
+                />
+              </div>
+              <div className="km-action-row">
+                {req.status === 'ACCEPTED' && (
+                  <button
+                    type="button"
+                    className="km-btn km-btn-primary"
+                    disabled={busy}
+                    onClick={() => handleTransition('IN_PROGRESS', statusNote || 'Bắt đầu lắp ráp.')}
+                  >
+                    Bắt đầu lắp ráp
+                  </button>
+                )}
+                {req.status === 'IN_PROGRESS' && (
+                  <button
+                    type="button"
+                    className="km-btn km-btn-primary"
+                    disabled={busy}
+                    onClick={() => handleTransition('COMPLETED', statusNote || 'Hoàn thành lắp ráp và bàn giao.')}
+                  >
+                    Hoàn thành lắp ráp
+                  </button>
+                )}
                 <button
                   type="button"
-                  className="km-btn km-btn-primary"
-                  disabled={busy || req.quotedPrice == null || Number(quotedPrice) !== Number(req.quotedPrice)
-                    || quoteNote.trim() !== (req.quoteNote ?? '')}
-                  onClick={() => handleTransition('QUOTED', '')}
+                  className="km-btn km-btn-danger-soft"
+                  disabled={busy}
+                  onClick={() => handleTransition('CANCELLED', statusNote)}
                 >
-                  Gửi báo giá
+                  Hủy yêu cầu
                 </button>
-              )}
+              </div>
             </div>
-          </form>
+          )}
 
           {req.status === 'PENDING' && (
             <div className="km-panel" style={{ padding: 'var(--space-6)' }}>
@@ -260,57 +343,7 @@ export function StaffCustomRequestDetailPage() {
             </div>
           )}
         </div>
-      )}
-
-      {/* Chuyển trạng thái lắp ráp */}
-      {['PENDING', 'QUOTED', 'ACCEPTED', 'IN_PROGRESS'].includes(req.status) && (
-        <div className="km-panel" style={{ padding: 'var(--space-6)' }}>
-          <h2 className="km-panel-title">Cập nhật yêu cầu</h2>
-          <div className="km-field">
-            <label htmlFor="staff-progress-note" className="km-label">
-              Ghi chú tiến độ
-            </label>
-            <input
-              id="staff-progress-note"
-              maxLength={500}
-              className="km-input"
-              value={statusNote}
-              onChange={(e) => setStatusNote(e.target.value)}
-              placeholder="Ghi chú tùy chọn..."
-            />
-          </div>
-          <div className="km-action-row">
-            {req.status === 'ACCEPTED' && (
-              <button
-                type="button"
-                className="km-btn km-btn-primary"
-                disabled={busy}
-                onClick={() => handleTransition('IN_PROGRESS', statusNote || 'Bắt đầu lắp ráp.')}
-              >
-                Bắt đầu lắp ráp
-              </button>
-            )}
-            {req.status === 'IN_PROGRESS' && (
-              <button
-                type="button"
-                className="km-btn km-btn-primary"
-                disabled={busy}
-                onClick={() => handleTransition('COMPLETED', statusNote || 'Hoàn thành lắp ráp và bàn giao.')}
-              >
-                Hoàn thành lắp ráp
-              </button>
-            )}
-            <button
-              type="button"
-              className="km-btn km-btn-danger-soft"
-              disabled={busy}
-              onClick={() => handleTransition('CANCELLED', statusNote)}
-            >
-              Hủy yêu cầu
-            </button>
-          </div>
-        </div>
-      )}
+      </div>
     </>
   );
 }

@@ -3,6 +3,7 @@ import { Link, useLocation, useParams } from 'react-router-dom';
 import { staffOrderApi } from '../../api/staffOrderApi';
 import ErrorState from '../../components/ErrorState';
 import Loading from '../../components/Loading';
+import StatusStepper from '../../components/StatusStepper';
 import { formatDateTime } from '../../utils/formatDate';
 import formatVND from '../../utils/formatVND';
 import {
@@ -156,6 +157,8 @@ function OrderDetail({ id }) {
           </span>
         </div>
       </div>
+
+      <StatusStepper type="order" status={order.status} />
 
       {/* Hành động */}
       <div className="km-panel" style={{ padding: 'var(--space-5)' }}>

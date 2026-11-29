@@ -111,12 +111,37 @@ export function CartPage() {
 
   return (
     <div className="km-cart">
-      <div className="km-cart-header">
-        <h1>Giỏ hàng của bạn</h1>
-        <p>
-          {totalQty} sản phẩm • Kiểm tra giỏ hàng trước khi thanh toán
-        </p>
+      <div>
+        <nav className="km-breadcrumb" aria-label="Breadcrumb" style={{ marginBottom: 'var(--space-3)' }}>
+          <Link to="/">Trang chủ</Link>
+          <span aria-hidden="true">/</span>
+          <strong style={{ color: 'var(--color-primary)' }}>Giỏ hàng</strong>
+        </nav>
+
+        <div className="km-cart-header">
+          <h1>Giỏ hàng của bạn</h1>
+          <p>
+            {totalQty} sản phẩm • Kiểm tra giỏ hàng trước khi thanh toán
+          </p>
+        </div>
       </div>
+
+      {!user && !loading && !error && (
+        <div className="km-guest-banner">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', minWidth: 0 }}>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" style={{ flexShrink: 0, color: 'var(--color-primary)' }} aria-hidden="true">
+              <circle cx="12" cy="12" r="10" />
+              <path d="M12 16v-4M12 8h.01" strokeLinecap="round" />
+            </svg>
+            <span style={{ fontSize: 'var(--text-sm)' }}>
+              Bạn đang xem với tư cách Khách. Đăng nhập tài khoản Khách hàng để thanh toán và lưu đồng bộ giỏ hàng.
+            </span>
+          </div>
+          <Link to="/login" className="km-btn km-btn-soft km-btn-sm">
+            Đăng nhập
+          </Link>
+        </div>
+      )}
 
       {loading && <Loading message="Đang tải giỏ hàng..." />}
       {!loading && error && (
@@ -169,11 +194,17 @@ export function CartPage() {
                         {[item.brand, item.layout, item.switchType].filter(Boolean).join(' • ')}
                       </p>
                     )}
-                    {item.available === false && (
-                      <span style={{ fontSize: 'var(--text-xs)', color: 'var(--color-danger)', fontWeight: 600 }}>
+                    {item.available === false ? (
+                      <span className="km-badge km-badge--danger">
+                        <span className="km-badge-dot" aria-hidden="true" />
                         Không đủ hàng trong kho
                       </span>
-                    )}
+                    ) : maxStock !== null && maxStock > 0 ? (
+                      <span className="km-badge km-badge--success">
+                        <span className="km-badge-dot" aria-hidden="true" />
+                        Còn {maxStock} sản phẩm
+                      </span>
+                    ) : null}
                     <button
                       type="button"
                       className="km-cart-remove"
@@ -188,7 +219,7 @@ export function CartPage() {
                   </div>
                 </div>
 
-                <div className="km-text-right">
+                <div className="km-text-right km-tabular">
                   <span className="km-cart-mobile-label">Đơn giá</span>
                   {formatVND(item.price)}
                 </div>
@@ -205,7 +236,7 @@ export function CartPage() {
                     >
                       −
                     </button>
-                    <span className="km-qty-value">{item.quantity}</span>
+                    <span className="km-qty-value km-tabular">{item.quantity}</span>
                     <button
                       type="button"
                       className="km-qty-btn"
@@ -229,7 +260,7 @@ export function CartPage() {
                   )}
                 </div>
 
-                <div className="km-text-right" style={{ fontWeight: 600 }}>
+                <div className="km-text-right km-tabular" style={{ fontWeight: 600 }}>
                   <span className="km-cart-mobile-label">Thành tiền</span>
                   {formatVND(item.subtotal)}
                 </div>
@@ -256,13 +287,13 @@ export function CartPage() {
           <aside className="km-cart-summary" aria-label="Tóm tắt đơn hàng">
             <h2>Tóm tắt đơn hàng</h2>
             <div className="km-summary-row">
-              <span>Tạm tính</span>
-              <span>{formatVND(totalAmount)}</span>
+              <span>Tạm tính ({totalQty} sản phẩm)</span>
+              <span className="km-tabular">{formatVND(totalAmount)}</span>
             </div>
             <hr className="km-summary-divider" />
             <div className="km-summary-total">
               <span className="km-summary-total-label">Tổng cộng</span>
-              <span className="km-summary-total-value">{formatVND(totalAmount)}</span>
+              <span className="km-summary-total-value km-tabular">{formatVND(totalAmount)}</span>
             </div>
             <p className="km-summary-note">
               Giá và tồn kho được kiểm tra lại khi đặt hàng.

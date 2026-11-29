@@ -143,10 +143,12 @@ export default function CustomerOrdersPage() {
                   </div>
                   <div className="km-order-badges">
                     <span className={statusBadgeClass(order.status)}>
+                      <span className="km-badge-dot" aria-hidden="true" />
                       {orderStatusLabels[order.status] || order.status}
                     </span>
                     {order.status !== 'CANCELLED' && (
                       <span className={order.paymentStatus === 'PAID' ? 'km-badge km-badge--success' : 'km-badge km-badge--neutral'}>
+                        <span className="km-badge-dot" aria-hidden="true" />
                         {paymentStatusLabels[order.paymentStatus] || order.paymentStatus}
                       </span>
                     )}
@@ -167,7 +169,7 @@ export default function CustomerOrdersPage() {
                 </div>
 
                 <div className="km-order-card-row km-order-card-footer">
-                  <div className="km-order-total">
+                  <div className="km-order-total km-tabular">
                     {formatVND(order.totalAmount)}
                   </div>
                   <div className="km-order-actions">
