@@ -8,7 +8,7 @@ import java.math.BigDecimal;
 
 /** Các thông số Custom đã trích từ hội thoại. */
 public record ChatContext(
-    @Pattern(regexp = "Fullsize|TKL|75%|65%|60%|40%") String layout,
+    @Pattern(regexp = "Fullsize|TKL|96%|75%|65%|60%|40%") String layout,
     @DecimalMin("0") @Digits(integer = 18, fraction = 2) BigDecimal budget,
     Boolean quiet,
     @Size(max = 50) @Pattern(regexp = ChatContext.SWITCH_NAME) String switchName

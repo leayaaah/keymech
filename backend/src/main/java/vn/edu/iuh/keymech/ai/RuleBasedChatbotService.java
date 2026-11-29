@@ -1,15 +1,17 @@
 package vn.edu.iuh.keymech.ai;
 
 import java.io.InputStream;
-import java.math.BigDecimal;
 import java.text.Normalizer;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -18,15 +20,13 @@ import tools.jackson.databind.ObjectMapper;
 import vn.edu.iuh.keymech.dto.ChatProductResponse;
 import vn.edu.iuh.keymech.dto.ChatContext;
 import vn.edu.iuh.keymech.dto.ChatResponse;
+import vn.edu.iuh.keymech.model.Product;
 import vn.edu.iuh.keymech.repository.ChatProductRepository;
 
 @Service
 public class RuleBasedChatbotService implements ChatbotService {
 
-    private static final Pattern LAYOUT = Pattern.compile("(?<!\\w)(full[- ]?size|100%|tkl|75%|65%|60%|40%)(?!\\w)");
-    private static final Pattern BUDGET = Pattern.compile(
-        "(?<![\\w.,])(?:(\\d+(?:[.,]\\d+)?)\\s*(trieu|tr|nghin|k)|(\\d{1,3}(?:[.,]\\d{3})+|\\d{4,})"
-            + "(?:\\s*(?:vnd|dong|d))?)(?![\\w%]|[.,]\\d)");
+    private static final Pattern LAYOUT = Pattern.compile("(?<!\\w)(full[- ]?size|100%|96%|tkl|80%|75%|65%|60%|40%)(?!\\w)");
     private static final List<String> TERMS = List.of(
         "keychron", "gateron", "filco", "ducky", "akko", "linear", "tactile",
         "clicky", "keycap", "switch", "kit");
@@ -51,15 +51,11 @@ public class RuleBasedChatbotService implements ChatbotService {
         "\\b(?:mua|tim (?:ban phim|phim|switch|keycap)|goi y|gia bao nhieu|bao nhieu tien|ngan sach|duoi)\\b");
     private static final Pattern CUSTOM_BUILD = Pattern.compile(
         "\\b(?:custom|lap rap|tu lap|tu build|build (?:phim|ban phim)|(?:phim|ban phim) theo yeu cau)\\b");
-    private static final Pattern QUIET_TYPING = Pattern.compile(
-        "\\b(?:go em|go yen tinh|it on|bot on|giam on|it tieng|silent)\\b");
-    private static final Pattern NO_QUIET = Pattern.compile(
-        "\\b(?:khong can|khong muon|khong phai)\\s+(?:go em|silent|yen tinh)\\b");
     private static final Pattern SWITCH_NAME = Pattern.compile("\\b" + ChatContext.SWITCH_NAME + "\\b");
     private static final Pattern RESET_SWITCH = Pattern.compile("\\b(?:switch nao cung duoc|khong can switch co dinh)\\b");
     private static final Pattern FOLLOW_UP_WORDS = Pattern.compile(
         "\\b(?:ngan sach|co khong|duoc khong|co duoc khong|thi sao|switch(?:es)?|layout|"
-            + "doi sang|doi thanh|muon|chon|chi|toi da|tam|khoang|duoi|toi|con|co|khong|duoc|nhe|chut|a|voi|minh|la)\\b");
+            + "doi sang|doi thanh|muon|chon|chi|toi da|tam|khoang|duoi|toi|tu|con|co|khong|duoc|nhe|chut|a|voi|minh|la)\\b");
     private static final Pattern ACCESSORY = Pattern.compile(
         "\\b(?:phu kien|ke tay|cap(?: sac| usb(?:[ -]c)?)|dung cu|puller|co rut|lube|stabilizer|pcb)\\b");
     private static final Pattern ACCESSORY_REQUEST = Pattern.compile(
@@ -68,12 +64,14 @@ public class RuleBasedChatbotService implements ChatbotService {
     private static final Pattern KIT = Pattern.compile("\\bkit\\b");
 
     private final ChatProductRepository products;
+    private final ChatCatalog catalog;
     private final CustomComponentRecommendations customComponents;
     private final Map<String, String> intents;
 
-    public RuleBasedChatbotService(ChatProductRepository products, ObjectMapper mapper) {
+    public RuleBasedChatbotService(ChatProductRepository products, ObjectMapper mapper, ChatCatalog catalog) {
         this.products = products;
-        this.customComponents = new CustomComponentRecommendations(mapper);
+        this.catalog = catalog;
+        this.customComponents = new CustomComponentRecommendations(catalog);
         try (InputStream input = new ClassPathResource("chatbot/chatbot-intents.json").getInputStream()) {
             this.intents = mapper.readValue(input, new TypeReference<Map<String, String>>() {});
         } catch (Exception e) {
@@ -84,28 +82,30 @@ public class RuleBasedChatbotService implements ChatbotService {
     @Override
     @Transactional(readOnly = true)
     public ChatResponse reply(String question, ChatContext context) {
-        String text = normalize(question).strip();
+        return reply(SearchCriteria.from(question), context);
+    }
+
+    @Transactional(readOnly = true)
+    ChatResponse reply(SearchCriteria criteria, ChatContext context) {
+        String text = criteria.text();
         if (containsAny(text, "xin chao", "chao ban", "hello")) {
             return response("greeting", List.of());
         }
         if (containsAny(text, "thoi tiet", "troi mua", "hom nay co mua", "bong da", "system prompt")) {
             return outOfScope();
         }
-        ChatResponse advice = componentAdvice(text, context);
+        ChatResponse advice = componentAdvice(criteria, context);
         if (advice != null) return advice;
-        String layout = layout(text);
-        BigDecimal maxPrice = budget(text);
         if (isExplanation(text) && !SHOPPING.matcher(text).find()) {
-            return clarify();
+            return retainContext(clarify(), context);
         }
-        String category = catalogCategory(text);
-        String term = catalogTerm(text, category);
-        if (category == null && layout == null && term == null) return clarify();
-        List<ChatProductResponse> matches = products.recommend(
-                layout, maxPrice, term, category,
-                PageRequest.of(0, 6, Sort.by("price").ascending().and(Sort.by("id"))))
-            .getContent().stream().map(ChatProductResponse::from).toList();
-        return catalogResults(matches);
+        if (criteria.category() == null && criteria.layout() == null && criteria.term() == null) return clarify();
+        var byPrice = Sort.by("price", "id");
+        var page = criteria.preference() == SearchCriteria.Preference.NONE
+            ? PageRequest.of(0, 6, byPrice) : Pageable.unpaged(byPrice);
+        var matches = products.recommend(criteria.layout(), criteria.minPrice(), criteria.budget(),
+            criteria.term(), criteria.category(), page);
+        return catalogResults(matches.stream(), criteria);
     }
 
     private ChatResponse response(String key, List<ChatProductResponse> matches) {
@@ -120,40 +120,64 @@ public class RuleBasedChatbotService implements ChatbotService {
         return response("clarify", List.of());
     }
 
-    ChatResponse catalogResults(List<ChatProductResponse> matches) {
-        return response(matches.isEmpty() ? "noResults" : "recommend", matches);
+    ChatResponse catalogResults(List<ChatProductResponse> matches, SearchCriteria criteria) {
+        String intent = matches.isEmpty() ? "noResults" : "recommend";
+        return new ChatResponse(intents.get(intent) + "\n" + criteria.filterSummary(), matches, SUGGESTIONS,
+            "rule", null, intent);
     }
 
-    ChatResponse componentAdvice(String text, ChatContext context) {
-        ChatResponse followUp = followUp(text, context);
+    private ChatResponse catalogResults(Stream<Product> products, SearchCriteria criteria) {
+        var available = products.filter(product -> product.getStockQuantity() > 0);
+        if (criteria.preference() == SearchCriteria.Preference.NONE) {
+            return catalogResults(available.limit(6).map(ChatProductResponse::from).toList(), criteria);
+        }
+        var ranked = available.map(product -> new RatedProduct(product,
+                SearchCriteria.noiseOf(product, catalog.specs(product))))
+            .filter(part -> criteria.preference() != SearchCriteria.Preference.HARD || part.noise() != SearchCriteria.Noise.LOUD)
+            .sorted(Comparator.comparing(RatedProduct::noise)).limit(6).toList();
+        var result = catalogResults(ranked.stream().map(part -> ChatProductResponse.from(part.product())).toList(), criteria);
+        if (ranked.stream().anyMatch(part -> part.noise() == SearchCriteria.Noise.QUIET)) return result;
+        String label = "switch".equals(criteria.category()) ? "switch silent" : "bàn phím có switch silent";
+        return new ChatResponse(result.answer() + "\nShop chưa có " + label + " được xác nhận còn hàng và phù hợp bộ lọc.",
+            result.products(), result.suggestions(), result.mode(), result.context(), result.intent());
+    }
+
+    ChatResponse componentAdvice(SearchCriteria criteria, ChatContext context) {
+        String text = criteria.text();
+        ChatResponse followUp = followUp(criteria, context);
         if (followUp != null) return followUp;
         boolean custom = CUSTOM_BUILD.matcher(text).find();
         ChatResponse faq = compatibilityFaq(text);
         if (custom) {
-            var slots = slots(text);
-            if (context != null && followUpText(CUSTOM_BUILD.matcher(text).replaceAll(" "))) {
+            var slots = slots(criteria);
+            if (context != null && followUpText(CUSTOM_BUILD.matcher(criteria.followUpText()).replaceAll(" "))) {
                 slots = merge(context, slots, text);
             }
             if (slots.layout() != null && !EXPLANATION.matcher(text).find()) return customBuildAdvice(slots);
-            if (faq != null) return faq;
+            if (faq != null) return retainContext(faq, context);
             return customPrompt(slots);
         }
-        if (faq != null) return faq;
+        if (faq != null) return retainContext(faq, context);
         String requestedSwitch = switchName(text);
-        if (requestedSwitch != null && "switch".equals(catalogCategory(text)) && !isExplanation(text)) {
-            BigDecimal maxPrice = budget(text);
-            return catalogResults(products.findPublicProducts().stream()
-                .filter(p -> "switch".equals(p.getCategory().getSlug()) && matchesSwitch(p.getName(), requestedSwitch))
-                .filter(p -> maxPrice == null || p.getPrice().compareTo(maxPrice) <= 0)
-                .limit(6).map(ChatProductResponse::from).toList());
+        if (requestedSwitch != null && "switch".equals(criteria.category()) && !isExplanation(text)) {
+            return catalogResults(products.recommend(criteria.layout(), criteria.minPrice(), criteria.budget(),
+                null, criteria.category(), Pageable.unpaged(Sort.by("price", "id"))).stream()
+                .filter(p -> matchesSwitch(p.getName(), requestedSwitch)), criteria);
         }
         return containsAny(text, "bao hanh", "doi tra", "van chuyen", "giao hang")
             ? response("policy", List.of()) : null;
     }
 
-    private ChatResponse followUp(String text, ChatContext context) {
-        if (context == null || !followUpText(text)) return null;
-        var update = slots(text);
+    private ChatResponse followUp(SearchCriteria criteria, ChatContext context) {
+        String text = criteria.text();
+        if (context == null || !followUpText(criteria.followUpText())) return null;
+        var update = slots(criteria);
+        if (criteria.minPrice() != null && criteria.budget() == null) {
+            var merged = merge(context, update, text);
+            var withoutCap = new ChatContext(merged.layout(), null, merged.quiet(), merged.switchName());
+            return new ChatResponse("Bạn muốn đặt ngân sách tối đa bao nhiêu cho cả bộ Custom?",
+                List.of(), SUGGESTIONS, "rule", withoutCap, "custom");
+        }
         if (update.layout() == null && update.budget() == null && update.quiet() == null
                 && update.switchName() == null && !RESET_SWITCH.matcher(text).find()) return null;
         var merged = merge(context, update, text);
@@ -164,19 +188,19 @@ public class RuleBasedChatbotService implements ChatbotService {
         return new ChatResponse(intents.get("custom"), List.of(), SUGGESTIONS, "rule", slots, "custom");
     }
 
+    private static ChatResponse retainContext(ChatResponse answer, ChatContext context) {
+        if (context == null) return answer;
+        return new ChatResponse(answer.answer(), answer.products(), answer.suggestions(), answer.mode(), context, answer.intent());
+    }
+
     private static boolean followUpText(String text) {
-        String remaining = BUDGET.matcher(LAYOUT.matcher(text).replaceAll(" ")).replaceAll(" ");
-        remaining = NO_QUIET.matcher(remaining).replaceAll(" ");
-        remaining = QUIET_TYPING.matcher(remaining).replaceAll(" ");
+        String remaining = LAYOUT.matcher(text).replaceAll(" ");
         remaining = SWITCH_NAME.matcher(RESET_SWITCH.matcher(remaining).replaceAll(" ")).replaceAll(" ");
         return FOLLOW_UP_WORDS.matcher(remaining).replaceAll(" ").replaceAll("[\\p{Punct}\\s]+", "").isEmpty();
     }
 
-    private static ChatContext slots(String text) {
-        Boolean quiet = null;
-        if (NO_QUIET.matcher(text).find()) quiet = false;
-        else if (QUIET_TYPING.matcher(text).find()) quiet = true;
-        return new ChatContext(layout(text), budget(text), quiet, switchName(text));
+    private static ChatContext slots(SearchCriteria criteria) {
+        return new ChatContext(criteria.layout(), criteria.budget(), criteria.quiet(), switchName(criteria.text()));
     }
 
     private static ChatContext merge(ChatContext previous, ChatContext update, String text) {
@@ -191,24 +215,24 @@ public class RuleBasedChatbotService implements ChatbotService {
         String layoutLabel = "layout " + context.layout();
         String budgetLabel = context.budget() == null ? "" : " với ngân sách "
             + CustomComponentRecommendations.money(context.budget());
-        var choice = customComponents.recommend(products.findPublicProducts(), context);
+        var choice = customComponents.recommend(products.findCustomCandidates(context.layout()), context);
         String answer = intents.get("customBuild").formatted(layoutLabel, budgetLabel, choice.kit(), choice.pcb(),
             choice.switches(), choice.stabilizer(), choice.keycap(), choice.total());
         return new ChatResponse(answer, choice.products(), SUGGESTIONS, "rule", context,
             choice.overBudget() ? "customAlternatives" : "customBuild");
     }
 
-    static String catalogCategory(String text) {
+    static String catalogCategory(String text, String layout) {
         if (ACCESSORY_REQUEST.matcher(text).find()
                 || (ACCESSORY.matcher(text).find() && !KEYBOARD.matcher(text).find())) return "dung-cu-phu-kien";
         if (KIT.matcher(text).find()) return "kit-ban-phim";
         if (KEYBOARD.matcher(text).find()) return "ban-phim-co";
         if (SWITCH.matcher(text).find()) return "switch";
         if (KEYCAP.matcher(text).find()) return "keycap";
-        return layout(text) == null ? null : "ban-phim-co";
+        return layout == null ? null : "ban-phim-co";
     }
 
-    private static String catalogTerm(String text, String category) {
+    static String catalogTerm(String text, String category) {
         if ("dung-cu-phu-kien".equals(category)) {
             var match = ACCESSORY.matcher(text);
             if (match.find() && !List.of("phu kien", "dung cu").contains(match.group())) return match.group();
@@ -272,20 +296,10 @@ public class RuleBasedChatbotService implements ChatbotService {
         if (!match.find()) return null;
         return switch (match.group(1)) {
             case "100%", "fullsize", "full-size", "full size" -> "Fullsize";
-            case "tkl" -> "TKL";
+            case "tkl", "80%" -> "TKL";
             default -> match.group(1);
         };
     }
 
-    static BigDecimal budget(String text) {
-        Matcher match = BUDGET.matcher(text);
-        if (!match.find()) return null;
-        String unit = match.group(2);
-        BigDecimal value = unit == null ? new BigDecimal(match.group(3).replace(".", "").replace(",", ""))
-            : new BigDecimal(match.group(1).replace(',', '.'))
-                .multiply(BigDecimal.valueOf(unit.equals("trieu") || unit.equals("tr") ? 1_000_000 : 1_000));
-        value = value.stripTrailingZeros();
-        return value.precision() - value.scale() <= 18 && value.scale() <= 2
-            ? value.setScale(Math.max(0, value.scale())) : null;
-    }
+    private record RatedProduct(Product product, SearchCriteria.Noise noise) {}
 }

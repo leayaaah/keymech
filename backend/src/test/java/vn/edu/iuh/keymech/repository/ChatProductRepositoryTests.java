@@ -33,14 +33,24 @@ class ChatProductRepositoryTests {
 
         Product eligible = product(category, "Chat eligible " + suffix, 1_500_000, VisibilityStatus.ACTIVE);
         Product hidden = product(category, "Chat hidden " + suffix, 1_200_000, VisibilityStatus.HIDDEN);
+        Product outOfStock = product(category, "Chat out of stock " + suffix, 1_000_000, VisibilityStatus.ACTIVE);
+        outOfStock.setStockQuantity(0);
         products.saveAndFlush(eligible);
         products.saveAndFlush(hidden);
+        products.saveAndFlush(outOfStock);
         entityManager.clear();
 
-        var result = chatProducts.recommend("75%", BigDecimal.valueOf(2_000_000), suffix, null, PageRequest.of(0, 10));
+        var result = chatProducts.recommend("75%", null, BigDecimal.valueOf(2_000_000), suffix, null, PageRequest.of(0, 10));
         assertEquals(1, result.getTotalElements());
         assertEquals(eligible.getId(), result.getContent().getFirst().getId());
-        assertEquals(0, chatProducts.recommend("TKL", null, suffix, null, PageRequest.of(0, 10)).getTotalElements());
+        assertEquals(0, chatProducts.recommend("TKL", null, null, suffix, null, PageRequest.of(0, 10)).getTotalElements());
+        assertEquals(0, chatProducts.recommend("75%", BigDecimal.valueOf(1_500_001), null, suffix,
+            null, PageRequest.of(0, 10)).getTotalElements());
+        eligible.setLayout("80%");
+        products.saveAndFlush(eligible);
+        entityManager.clear();
+        assertEquals(eligible.getId(), chatProducts.recommend("TKL", BigDecimal.valueOf(1_500_000),
+            BigDecimal.valueOf(1_500_000), suffix, null, PageRequest.of(0, 10)).getContent().getFirst().getId());
     }
 
     private Product product(Category category, String name, int price, VisibilityStatus status) {

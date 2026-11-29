@@ -11,20 +11,18 @@ import java.util.function.Predicate;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.ObjectMapper;
 import vn.edu.iuh.keymech.dto.ChatContext;
 import vn.edu.iuh.keymech.dto.ChatProductResponse;
 import vn.edu.iuh.keymech.model.Product;
-import vn.edu.iuh.keymech.util.ProductSpecifications;
 
 final class CustomComponentRecommendations {
 
     private static final Pattern KEYCAP_SET = Pattern.compile("\\b(?:bo keycap|keycaps? set)\\b");
     private static final List<String> KEYCAP_SPECS = List.of("stem", "physicalLayout", "spacebarWidth", "rightShiftWidth");
-    private final ObjectMapper mapper;
+    private final ChatCatalog catalog;
 
-    CustomComponentRecommendations(ObjectMapper mapper) {
-        this.mapper = mapper;
+    CustomComponentRecommendations(ChatCatalog catalog) {
+        this.catalog = catalog;
     }
 
     Recommendation recommend(List<Product> catalog, ChatContext context) {
@@ -140,7 +138,7 @@ final class CustomComponentRecommendations {
     }
 
     private Component component(Product product) {
-        return new Component(product, ProductSpecifications.read(mapper, product.getSpecs()));
+        return new Component(product, catalog.specs(product));
     }
 
     private static Component first(List<Component> parts, Predicate<Component> filter) {
@@ -152,7 +150,7 @@ final class CustomComponentRecommendations {
     }
 
     private static boolean matchesLayout(Component part, String layout) {
-        return layout == null || layout.equalsIgnoreCase(part.product().getLayout());
+        return layout == null || SearchCriteria.matchesLayout(layout, part.product().getLayout());
     }
 
     private static boolean matchesPlatform(Component board, Component part) {
