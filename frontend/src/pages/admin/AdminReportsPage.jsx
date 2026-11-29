@@ -6,6 +6,7 @@ import { getFeatureErrorMessage } from '../../utils/apiError';
 import formatVND from '../../utils/formatVND';
 import { customStatusLabels } from '../../utils/orderLabels';
 import '../../styles/portal.css';
+import '../../styles/admin-reports.css';
 
 const CUSTOM_TONE = {
   PENDING: 'warning',
@@ -61,30 +62,52 @@ export function AdminReportsPage() {
   const maxCustom = Math.max(1, ...Object.values(customCounts).map((v) => v || 0));
   const totalCustom = Object.values(customCounts).reduce((sum, v) => sum + (v || 0), 0);
 
+  function reloadReports() {
+    setLoading(true);
+    setError('');
+    setReloadKey((key) => key + 1);
+  }
+
   return (
-    <>
-      <div className="km-portal-top">
+    <div className="km-admin-reports">
+      <div className="km-portal-top km-admin-reports__header">
         <div>
           <h1 className="km-portal-title">Báo cáo &amp; Thống kê doanh thu</h1>
           <p className="km-portal-subtitle">
-            Tổng hợp doanh thu đơn hàng đã thanh toán (PAID), lượng đơn và yêu cầu Custom theo thời gian thực.
+            Tổng hợp doanh thu đơn hàng đã thanh toán (PAID), số đơn phát sinh và yêu cầu Custom.
           </p>
         </div>
 
-        <div className="km-filter-pills" role="group" aria-label="Chọn khung thời gian báo cáo">
+        <div className="km-admin-reports__actions">
+          <div className="km-filter-pills" role="group" aria-label="Chọn khung thời gian báo cáo">
+            <button
+              type="button"
+              className={`km-pill-btn ${isToday ? 'active' : ''}`}
+              aria-pressed={isToday}
+              onClick={() => setPeriod('today')}
+            >
+              Hôm nay
+            </button>
+            <button
+              type="button"
+              className={`km-pill-btn ${!isToday ? 'active' : ''}`}
+              aria-pressed={!isToday}
+              onClick={() => setPeriod('month')}
+            >
+              Tháng này
+            </button>
+          </div>
           <button
             type="button"
-            className={`km-pill-btn ${period === 'today' ? 'active' : ''}`}
-            onClick={() => setPeriod('today')}
+            className="km-btn km-btn-ghost km-admin-reports__refresh"
+            disabled={loading}
+            onClick={reloadReports}
           >
-            Hôm nay
-          </button>
-          <button
-            type="button"
-            className={`km-pill-btn ${period === 'month' ? 'active' : ''}`}
-            onClick={() => setPeriod('month')}
-          >
-            Tháng này
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M20 7v5h-5M4 17v-5h5" />
+              <path d="M6 8a7 7 0 0 1 11-2l3 4M4 14l3 4a7 7 0 0 0 11-2" />
+            </svg>
+            Làm mới
           </button>
         </div>
       </div>
@@ -95,11 +118,7 @@ export function AdminReportsPage() {
         <ErrorState
           title="Chưa thể tải dữ liệu báo cáo"
           message={error}
-          onRetry={() => {
-            setLoading(true);
-            setError('');
-            setReloadKey((k) => k + 1);
-          }}
+          onRetry={reloadReports}
         />
       )}
 
@@ -156,10 +175,11 @@ export function AdminReportsPage() {
                 <span className="km-stat-label">
                   {isToday ? 'Khách đăng ký hôm nay' : 'Khách đăng ký tháng này'}
                 </span>
-                <span className="km-stat-icon km-stat-icon--primary" aria-hidden="true">
+                <span className="km-stat-icon km-admin-reports__user-icon" aria-hidden="true">
                   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                     <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
                     <circle cx="9" cy="7" r="4" />
+                    <path d="M20 8v6m-3-3h6" strokeLinecap="round" />
                   </svg>
                 </span>
               </div>
@@ -174,9 +194,10 @@ export function AdminReportsPage() {
                 <h2 id="report-custom-chart" className="km-panel-title">
                   Biểu đồ yêu cầu Custom theo trạng thái
                 </h2>
-                <span className="km-panel-meta">Tổng: {totalCustom} yêu cầu</span>
+                <span className="km-badge km-badge--warning">Tổng: {totalCustom} yêu cầu</span>
               </div>
 
+              {totalCustom === 0 && <p className="km-panel-meta km-admin-reports__empty">Chưa có yêu cầu Custom.</p>}
               <div className="km-progress-list">
                 {Object.entries(customStatusLabels).map(([status, label]) => {
                   const val = customCounts[status] || 0;
@@ -188,7 +209,7 @@ export function AdminReportsPage() {
                         <span className="km-progress-label">{label}</span>
                         <span className="km-progress-count">{val} yêu cầu</span>
                       </div>
-                      <div className="km-progress-track">
+                      <div className="km-progress-track" aria-hidden="true">
                         <div className={`km-progress-fill km-progress-fill--${tone}`} style={{ width: `${barWidth}%` }} />
                       </div>
                     </div>
@@ -205,7 +226,7 @@ export function AdminReportsPage() {
                 <span className="km-panel-meta">Số liệu máy chủ</span>
               </div>
 
-              <div className="km-table-wrap" style={{ boxShadow: 'none' }}>
+              <div className="km-table-wrap">
                 <table className="km-table">
                   <thead>
                     <tr>
@@ -216,22 +237,22 @@ export function AdminReportsPage() {
                   </thead>
                   <tbody>
                     <tr>
-                      <td>Đơn hàng phát sinh</td>
+                      <th scope="row">Đơn hàng phát sinh</th>
                       <td><strong>{stats.ordersToday}</strong></td>
                       <td><strong>{stats.ordersThisMonth}</strong></td>
                     </tr>
                     <tr>
-                      <td>Doanh thu (PAID)</td>
+                      <th scope="row">Doanh thu (PAID)</th>
                       <td><strong>{formatVND(stats.revenueToday)}</strong></td>
                       <td><strong>{formatVND(stats.revenueThisMonth)}</strong></td>
                     </tr>
                     <tr>
-                      <td>Người dùng mới</td>
+                      <th scope="row">Người dùng mới</th>
                       <td><strong>+{stats.newUsersToday}</strong></td>
                       <td><strong>+{stats.newUsersThisMonth}</strong></td>
                     </tr>
-                    <tr>
-                      <td>Đơn đang chờ xử lý</td>
+                    <tr className="km-admin-reports__pending-row">
+                      <th scope="row">Đơn đang chờ xử lý</th>
                       <td colSpan={2}>
                         <span className={stats.pendingOrders > 0 ? 'km-badge km-badge--warning' : 'km-badge km-badge--success'}>
                           <span className="km-badge-dot" aria-hidden="true" />
@@ -246,7 +267,7 @@ export function AdminReportsPage() {
           </div>
         </>
       )}
-    </>
+    </div>
   );
 }
 

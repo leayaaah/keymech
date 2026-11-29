@@ -1,0 +1,118 @@
+.km-admin-reports {
+  display: grid;
+  gap: clamp(var(--space-5), 2.5vw, var(--space-8));
+}
+
+.km-admin-reports__header {
+  align-items: center;
+  padding-bottom: var(--space-5);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.km-admin-reports .km-portal-title {
+  font-size: clamp(var(--text-2xl), 3vw, var(--text-5xl));
+}
+
+.km-admin-reports__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.km-admin-reports__refresh {
+  border: 1px solid var(--color-border);
+  background-color: var(--color-surface);
+  box-shadow: var(--shadow-soft);
+}
+
+.km-admin-reports .km-stat-grid,
+.km-admin-reports .km-dashboard-split {
+  gap: clamp(var(--space-4), 2vw, var(--space-6));
+}
+
+.km-admin-reports .km-dashboard-split {
+  align-items: stretch;
+}
+
+.km-admin-reports .km-stat-card,
+.km-admin-reports .km-panel {
+  padding: clamp(var(--space-4), 2vw, var(--space-6));
+}
+
+.km-admin-reports .km-stat-value {
+  font-size: clamp(var(--text-xl), 2.25vw, var(--text-4xl));
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.km-admin-reports .km-stat-sub {
+  margin-top: auto;
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-border-subtle);
+}
+
+.km-admin-reports__user-icon {
+  color: #6b21a8;
+  background-color: #f3e8ff;
+}
+
+.km-admin-reports .km-panel-header {
+  padding-bottom: var(--space-4);
+  border-bottom: 1px solid var(--color-border-subtle);
+}
+
+.km-admin-reports .km-panel-title {
+  font-size: var(--text-xl);
+}
+
+.km-admin-reports__empty {
+  margin: 0;
+}
+
+.km-admin-reports .km-progress-count,
+.km-admin-reports .km-table td {
+  font-variant-numeric: tabular-nums;
+}
+
+.km-admin-reports .km-table-wrap {
+  box-shadow: none;
+}
+
+.km-admin-reports .km-table {
+  min-width: 0;
+}
+
+.km-admin-reports .km-table :is(th, td) {
+  padding-inline: clamp(var(--space-2), 1vw, var(--space-4));
+}
+
+.km-admin-reports .km-table :is(th, td):not(:first-child) {
+  text-align: right;
+}
+
+.km-admin-reports .km-table th[scope='row'] {
+  font-size: inherit;
+  font-weight: 500;
+  color: var(--color-text);
+  background-color: transparent;
+  white-space: normal;
+}
+
+.km-admin-reports .km-table tr:last-child th {
+  border-bottom: none;
+}
+
+.km-admin-reports__pending-row {
+  background-color: var(--color-surface-page);
+}
+
+@media (max-width: 420px) {
+  .km-admin-reports .km-table {
+    font-size: var(--text-xs);
+  }
+
+  .km-admin-reports .km-table strong {
+    white-space: nowrap;
+  }
+}
