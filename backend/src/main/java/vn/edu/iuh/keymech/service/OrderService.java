@@ -18,6 +18,7 @@ import vn.edu.iuh.keymech.model.Order;
 import vn.edu.iuh.keymech.model.OrderItem;
 import vn.edu.iuh.keymech.model.Product;
 import vn.edu.iuh.keymech.model.User;
+import vn.edu.iuh.keymech.model.enums.PaymentMethod;
 import vn.edu.iuh.keymech.model.enums.Role;
 import vn.edu.iuh.keymech.repository.OrderRepository;
 import vn.edu.iuh.keymech.repository.OrderStockRepository;
@@ -60,7 +61,6 @@ public class OrderService {
         order.setReceiverPhone(request.receiverPhone().trim());
         order.setShippingAddress(request.shippingAddress().trim());
         order.setPaymentMethod(request.paymentMethod());
-        order.setOrderDate(LocalDateTime.now());
 
         List<OrderLine> lines = new ArrayList<>();
         BigDecimal total = BigDecimal.ZERO;
@@ -86,6 +86,11 @@ public class OrderService {
             lines.add(new OrderLine(product.getName(), quantity, product.getPrice(), lineTotal));
         }
         order.setTotalAmount(total);
+        LocalDateTime orderDate = LocalDateTime.now().withNano(0);
+        order.setOrderDate(orderDate);
+        if (order.getPaymentMethod() == PaymentMethod.BANK_TRANSFER) {
+            order.setPaymentExpiresAt(orderDate.plusMinutes(10));
+        }
         Order saved = orderRepository.save(order);
         return new PlacedOrder(
             new CheckoutResponse(saved.getId(), saved.getOrderCode(), saved.getStatus(),

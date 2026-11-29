@@ -12,7 +12,7 @@ spring:
   jpa:
     open-in-view: false
     hibernate:
-      ddl-auto: validate        # schema chỉ sửa ở database/01-schema.sql
+      ddl-auto: validate        # quản lý schema bằng SQL trong database/
     properties:
       hibernate.jdbc.time_zone: Asia/Ho_Chi_Minh
 
@@ -50,6 +50,13 @@ server:
       cookie:
         http-only: true
         same-site: lax
+
+payment:
+  demo:
+    enabled: ${PAYMENT_DEMO_ENABLED:false}
+  vietqr:
+    bank-bin: "${VIETQR_BANK_BIN:}"
+    account-number: "${VIETQR_ACCOUNT_NUMBER:}"
 
 app:
   cors-origin: ${APP_CORS_ORIGIN:http://localhost:5173}

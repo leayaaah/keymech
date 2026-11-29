@@ -3,7 +3,6 @@ package vn.edu.iuh.keymech.service;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.util.Comparator;
 import java.util.List;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
@@ -30,10 +29,15 @@ public class StaffOrderService {
 
     private final OrderRepository orders;
     private final OrderStockRepository stock;
+    private final BankPaymentService payments;
+    private final OrderCancellationService cancellations;
 
-    public StaffOrderService(OrderRepository orders, OrderStockRepository stock) {
+    public StaffOrderService(OrderRepository orders, OrderStockRepository stock, BankPaymentService payments,
+                             OrderCancellationService cancellations) {
         this.orders = orders;
         this.stock = stock;
+        this.payments = payments;
+        this.cancellations = cancellations;
     }
 
     @Transactional(readOnly = true)
@@ -106,18 +110,11 @@ public class StaffOrderService {
             throw new BusinessException("INVALID_TRANSITION", "Không thể chuyển đơn sang trạng thái yêu cầu");
         }
         if (next == OrderStatus.CANCELLED) {
-            if (order.getPaymentStatus() == PaymentStatus.PAID) {
-                throw new BusinessException("PAYMENT_NOT_EDITABLE", "Không thể hủy đơn đã thanh toán");
-            }
-            // Cùng thứ tự khóa sản phẩm với checkout.
-            var items = order.getItems().stream()
-                .sorted(Comparator.comparing(item -> item.getProduct().getId()))
-                .toList();
-            for (OrderItem item : items) {
-                if (stock.increaseStock(item.getProduct().getId(), item.getQuantity()) != 1) {
-                    throw new IllegalStateException("Không thể hoàn tồn khi hủy đơn");
-                }
-            }
+            cancellations.cancelLocked(order);
+            return toDetail(order);
+        }
+        if (OrderCancellationService.isAwaitingTimedPayment(order)) {
+            throw new BusinessException("PAYMENT_REQUIRED", "Vui lòng xác nhận thanh toán trước khi xác nhận đơn");
         }
         order.setStatus(next);
         return toDetail(order);
@@ -126,11 +123,7 @@ public class StaffOrderService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public StaffOrderResponse updatePayment(long id, PaymentStatus next) {
         Order order = lockedOrder(id);
-        if (order.getStatus() == OrderStatus.CANCELLED || order.getPaymentStatus() != PaymentStatus.UNPAID
-                || next != PaymentStatus.PAID) {
-            throw new BusinessException("PAYMENT_NOT_EDITABLE", "Không thể cập nhật thanh toán cho đơn hàng này");
-        }
-        order.setPaymentStatus(next);
+        payments.confirmFromStaff(order, next);
         return toDetail(order);
     }
 

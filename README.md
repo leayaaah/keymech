@@ -9,12 +9,14 @@
 
 ## Cấu hình môi trường
 
-Từ thư mục gốc, sao chép `.env.example` thành `.env` và điền thông tin kết nối. Dùng tài khoản ứng dụng `shop` theo mẫu khi tạo volume mới. Chạy các lệnh sau để khởi động MariaDB, MailHog và chờ Compose nạp dữ liệu trước khi chạy backend.
+Từ thư mục gốc, sao chép `.env.example` thành `.env` nếu chưa có và kiểm tra thông tin kết nối. Dùng tài khoản ứng dụng `shop` theo mẫu khi tạo volume mới. Sau khi clone hoặc pull, chạy các lệnh sau để khởi động MariaDB, MailHog và chờ `db-setup` hoàn tất trước khi chạy backend.
 
 ```shell
 docker compose up -d
 docker compose wait db-setup
 ```
+
+Compose khởi tạo schema và dữ liệu cho DB mới. Với volume đã có dữ liệu, `db-setup` chạy các migration `04`, `05` và `06` trên volume đó. Các migration chạy lại an toàn. Nếu setup báo lỗi, xem `docker compose logs db-setup` trước khi khởi động backend.
 
 Nạp biến từ `.env` vào terminal sẽ chạy Maven và Java. Nếu chạy backend từ một thư mục khác, đặt `APP_UPLOAD_DIR` thành đường dẫn tuyệt đối đến thư mục lưu ảnh.
 
@@ -34,6 +36,12 @@ Get-Content -LiteralPath .env | ForEach-Object {
         [Environment]::SetEnvironmentVariable($Matches[1], $Matches[2], 'Process')
     }
 }
+```
+
+```bat
+REM Command Prompt, từ thư mục gốc
+for /f "usebackq eol=# tokens=1,* delims==" %A in (".env") do set "%A=%B"
+mvn.cmd -f backend\pom.xml spring-boot:run
 ```
 
 ## Khởi chạy khi phát triển
@@ -56,6 +64,17 @@ java -jar backend/target/keymech-0.0.1-SNAPSHOT.jar
 ```
 
 Maven tự tải Node và npm, chạy `npm ci`, `npm run build` và đóng gói frontend vào JAR. Lần build đầu cần Internet để tải phụ thuộc. Sau khi khởi động, mở `http://localhost:8080`.
+
+## VietQR C-02
+
+VietQR thử nghiệm hiển thị trên trang đặt hàng thành công và chi tiết đơn chuyển khoản đang chờ thanh toán. Mã chứa tài khoản mẫu, số tiền và mã đơn. Chỉ dùng để trình diễn.
+
+- Trong `.env` ở thư mục gốc, đặt `VIETQR_BANK_BIN=970436` và `VIETQR_ACCOUNT_NUMBER=0000000000` hoặc điền thông tin tài khoản mẫu muốn dùng. Giữ nguyên các chữ số 0 ở đầu nếu có. Nạp lại `.env` và khởi động lại backend sau khi đổi.
+
+- Cấu hình chung đặt `PAYMENT_DEMO_ENABLED=false`. Để có nút mô phỏng, trỏ `DB_URL` vào MariaDB demo riêng, đặt `PAYMENT_DEMO_ENABLED=true` trong môi trường backend rồi khởi động lại. Ứng dụng ghi cảnh báo lúc khởi động khi bật. Xem [hợp đồng API đơn hàng](docs/order-api-contract.md).
+- Chạy `postman collection run docs/payment-demo.postman_collection.json` để kiểm tra cờ demo mặc định và quyền Guest. Khi kiểm tra bản bật demo, đặt biến collection `expectedDemoEnabled=true`.
+
+Đơn chuyển khoản mới giữ tồn 10 phút. Khi hết hạn, backend hủy đơn chưa thanh toán và hoàn tồn. `db-setup` tự áp dụng migration `05` và `06` cho DB Compose. Đơn cũ giữ thời hạn rỗng. Với MariaDB chạy ngoài Compose, áp dụng `database/05-bank-transaction.sql` và `database/06-order-payment-expiry.sql` theo thứ tự trước khi khởi động backend mới.
 
 ## Điều chỉnh tồn kho
 
