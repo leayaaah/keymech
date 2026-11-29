@@ -65,12 +65,14 @@ public class RuleBasedChatbotService implements ChatbotService {
 
     private final ChatProductRepository products;
     private final ChatCatalog catalog;
+    private final CatalogCompatibility catalogCompatibility;
     private final CustomComponentRecommendations customComponents;
     private final Map<String, String> intents;
 
     public RuleBasedChatbotService(ChatProductRepository products, ObjectMapper mapper, ChatCatalog catalog) {
         this.products = products;
         this.catalog = catalog;
+        this.catalogCompatibility = new CatalogCompatibility(products, catalog);
         this.customComponents = new CustomComponentRecommendations(catalog);
         try (InputStream input = new ClassPathResource("chatbot/chatbot-intents.json").getInputStream()) {
             this.intents = mapper.readValue(input, new TypeReference<Map<String, String>>() {});
@@ -259,6 +261,10 @@ public class RuleBasedChatbotService implements ChatbotService {
         boolean compatible = COMPATIBILITY.matcher(text).find();
         boolean explanation = isExplanation(text);
         if (!compatible && !explanation && SHOPPING.matcher(text).find()) return null;
+        if (compatible || HOT_SWAP.matcher(text).find()) {
+            String answer = catalogCompatibility.answer(text);
+            if (answer != null) return new ChatResponse(answer, List.of(), SUGGESTIONS, "rule", null, "catalogCompatibility");
+        }
         if (OPTICAL.matcher(text).find() && (explanation || compatible)) {
             return response("opticalSwitchFaq", List.of());
         }

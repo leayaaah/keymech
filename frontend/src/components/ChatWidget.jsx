@@ -4,6 +4,7 @@ import { cartApi } from '../api/cartApi';
 import chatApi from '../api/chatApi';
 import formatVND from '../utils/formatVND';
 import { toast } from '../utils/toast';
+import { customDraftLink } from '../utils/chatCustomDraft';
 
 const MAX_MSG_LENGTH = 500;
 const DEFAULT_SUGGESTIONS = [
@@ -55,6 +56,41 @@ function ChatProductRecommendations({ message, addingMessage, onAdd, onOpenProdu
             {label}
           </button>
         </>
+      )}
+    </div>
+  );
+}
+
+function ChatFeedback({ answerId, initialCorrect }) {
+  const [correct, setCorrect] = useState(initialCorrect);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState('');
+  const rated = typeof correct === 'boolean';
+
+  const rate = async (value) => {
+    if (pending || rated) return;
+    setPending(true);
+    setError('');
+    try {
+      await chatApi.sendFeedback(answerId, value);
+      setCorrect(value);
+    } catch (err) {
+      setError(err?.response?.status === 404
+        ? 'Câu trả lời đã hết thời hạn phản hồi.'
+        : 'Chưa gửi được phản hồi. Vui lòng thử lại.');
+    } finally {
+      setPending(false);
+    }
+  };
+
+  return (
+    <div className="km-chat-feedback" role="group" aria-label="Đánh giá câu trả lời">
+      <button type="button" className="km-chat-chip" disabled={pending || rated} aria-pressed={correct === true}
+        onClick={() => rate(true)}>Đúng</button>
+      <button type="button" className="km-chat-chip" disabled={pending || rated} aria-pressed={correct === false}
+        onClick={() => rate(false)}>Chưa đúng</button>
+      {(rated || pending || error) && (
+        <span className="km-field-hint" role="status">{rated ? 'Đã gửi phản hồi' : pending ? 'Đang gửi…' : error}</span>
       )}
     </div>
   );
@@ -141,6 +177,8 @@ export function ChatWidget() {
           role: 'assistant',
           content: res?.answer || 'Xin lỗi, tôi chưa tìm thấy câu trả lời phù hợp.',
           intent: res?.intent,
+          context: res?.context,
+          answerId: res?.answerId,
           products: Array.isArray(res?.products) ? res.products : [],
         },
       ]);
@@ -244,9 +282,11 @@ export function ChatWidget() {
               </div>
             )}
 
-            {messages.map((m, idx) => (
+            {messages.map((m, idx) => {
+              const draftLink = customDraftLink(m);
+              return (
               <div
-                key={idx}
+                key={m.answerId ?? idx}
                 ref={idx === messages.length - 1 ? lastMessageRef : undefined}
                 style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}
               >
@@ -266,8 +306,15 @@ export function ChatWidget() {
                     onOpenProduct={() => setOpen(false)}
                   />
                 )}
+                {draftLink && (
+                  <Link className="km-btn km-btn-primary km-btn-sm" to={draftLink} onClick={() => setOpen(false)}>
+                    Gửi yêu cầu Custom
+                  </Link>
+                )}
+                {m.answerId && <ChatFeedback answerId={m.answerId} initialCorrect={m.correct} />}
               </div>
-            ))}
+              );
+            })}
 
             {sending && (
               <div className="km-chat-bubble km-chat-bubble--bot">Đang tìm gợi ý...</div>

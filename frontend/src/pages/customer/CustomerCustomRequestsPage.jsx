@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
 import customRequestApi from '../../api/customRequestApi';
 import Loading from '../../components/Loading';
@@ -11,10 +11,10 @@ import { formatDate } from '../../utils/formatDate';
 import { customStatusLabels } from '../../utils/orderLabels';
 import { getFeatureErrorMessage } from '../../utils/apiError';
 import { toast } from '../../utils/toast';
+import { draftNote, draftParts, MIN_CUSTOM_BUDGET, readCustomDraft } from '../../utils/chatCustomDraft';
 import '../../styles/auth.css';
 import '../../styles/customer.css';
 
-const MIN_BUDGET = 500000;
 const MAX_NOTE_LENGTH = 1000;
 
 function ComponentSelect({ id, label, options, value, onChange, error, disabled }) {
@@ -55,10 +55,15 @@ function customBadgeClass(status) {
  * tên/email/SĐT chỉ đọc từ tài khoản.
  */
 export function CustomerCustomRequestsPage() {
+  const location = useLocation();
+  return <CustomRequestsContent key={location.key} draft={readCustomDraft(location.search)} />;
+}
+
+function CustomRequestsContent({ draft }) {
   const { user } = useAuth();
   const navigate = useNavigate();
 
-  const [tab, setTab] = useState('list');
+  const [tab, setTab] = useState(draft ? 'create' : 'list');
   const [requests, setRequests] = useState([]);
   const [page, setPage] = useState(0);
   const [totalPages, setTotalPages] = useState(0);
@@ -67,6 +72,7 @@ export function CustomerCustomRequestsPage() {
   const [reloadKey, setReloadKey] = useState(0);
   const [catalog, setCatalog] = useState({ options: null, error: '' });
   const [catalogRevision, setCatalogRevision] = useState(0);
+  const pendingDraft = useRef(draft);
 
   // Form state
   const [form, setForm] = useState({
@@ -74,8 +80,8 @@ export function CustomerCustomRequestsPage() {
     switchProductId: '',
     keycapProductId: '',
     stabilizerProductId: '',
-    budget: '',
-    note: '',
+    budget: draft?.budget ?? '',
+    note: draftNote(draft),
   });
   const [formErrors, setFormErrors] = useState({});
   const [submitting, setSubmitting] = useState(false);
@@ -92,7 +98,13 @@ export function CustomerCustomRequestsPage() {
     if (tab !== 'create') return;
     let active = true;
     customRequestApi.listComponents().then((options) => {
-      if (active) setCatalog({ options, error: '' });
+      if (!active) return;
+      setCatalog({ options, error: '' });
+      if (pendingDraft.current) {
+        const parts = draftParts(pendingDraft.current, options);
+        pendingDraft.current = null;
+        setForm((current) => ({ ...current, ...parts }));
+      }
     }).catch((err) => {
       if (active) setCatalog({ options: null, error: getFeatureErrorMessage(err, 'Không thể tải linh kiện.') });
     });
@@ -150,7 +162,7 @@ export function CustomerCustomRequestsPage() {
 
     if (form.budget !== '') {
       const budgetNum = Number(form.budget);
-      if (Number.isNaN(budgetNum) || budgetNum < MIN_BUDGET) {
+      if (Number.isNaN(budgetNum) || budgetNum < MIN_CUSTOM_BUDGET) {
         next.budget = 'Ngân sách dự kiến phải từ 500.000 ₫ trở lên (hoặc để trống).';
       }
     }
@@ -313,7 +325,7 @@ export function CustomerCustomRequestsPage() {
               <input
                 id="custom-budget"
                 type="number"
-                min={MIN_BUDGET}
+                min={MIN_CUSTOM_BUDGET}
                 step={50000}
                 className={`km-input ${formErrors.budget ? 'km-input--error' : ''}`}
                 placeholder="Từ 500.000 ₫ (không bắt buộc)"

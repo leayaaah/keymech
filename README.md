@@ -75,6 +75,10 @@ Staff và Admin đặt số lượng qua `PATCH /api/staff/products/{id}/stock` 
 - Để chạy `ChatbotRagIntegrationTests`, đặt `RAG_TEST_DB_URL`, `RAG_TEST_DB_USERNAME` và `RAG_TEST_DB_PASSWORD` trỏ tới MariaDB thử nghiệm riêng đã nạp `01-schema.sql` và `02-data.sql`. Test chạy chuỗi tư vấn Custom, ghi sản phẩm và dựng lại `vector_store` bằng Gemini giả lập trên máy.
 - Chạy `postman collection run docs/chatbot.postman_collection.json` từ thư mục gốc để kiểm tra lời chào và quyền Guest trên backend đang chạy ở cổng 8080.
 
+- Chatbot đối chiếu tên sản phẩm và specs của shop để trả lời về tương thích switch, keycap hoặc stabilizer với bàn phím, kit hoặc PCB. Nút **Gửi yêu cầu Custom** mở bản nháp. Form kiểm tra lại lựa chọn theo danh mục trước khi khách gửi.
+- `POST /api/chat/feedback` nhận `{"answerId":"…","correct":true}` và trả `204` cho câu trả lời thuộc phiên hiện tại. Mỗi câu nhận một phản hồi. Log chỉ ghi mã câu trả lời, chế độ, intent và kết quả đánh giá.
+- Giới hạn mặc định là 10 câu/phút mỗi phiên, 40 câu/phút mỗi IP kết nối và 200 câu/giờ toàn ứng dụng. Khi chạy sau reverse proxy, hạn mức IP dùng địa chỉ mà servlet nhận được. Sau ba lỗi Gemini liên tiếp, chatbot dùng rule trong 30 giây rồi thử lại với một lượt AI.
+
 ## Custom từ danh mục
 
 Compose tự áp dụng `database/04-custom-request-components.sql` cho CSDL đã có schema cũ. Form chỉ hiển thị kit và linh kiện có đủ thông số tương thích. Nút “Hỏi về tương thích” mở chatbot với câu hỏi soạn sẵn để khách xem lại trước khi gửi.

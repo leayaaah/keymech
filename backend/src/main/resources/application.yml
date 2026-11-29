@@ -58,4 +58,5 @@ app:
     mode: ${APP_CHATBOT_MODE:rule}   # ai | rule
     timeout-seconds: 8
     rate-limit-per-minute: 10
+    rate-limit-per-minute-ip: 40
     rate-limit-per-hour-global: 200

@@ -33,7 +33,7 @@ public interface ChatProductRepository extends Repository<Product, Long> {
     @Query(PUBLIC_PRODUCTS + " AND p.id IN :ids")
     List<Product> findPublicProductsByIds(@Param("ids") Collection<Long> ids);
 
-    @Query("SELECT p.name AS name, p.brand AS brand FROM Product p JOIN p.category c " + PUBLIC_STATUS)
+    @Query("SELECT p.id AS id, p.name AS name, p.brand AS brand FROM Product p JOIN p.category c " + PUBLIC_STATUS)
     List<CatalogName> findPublicCatalogNames();
 
     @Query("SELECT p.id FROM Product p JOIN p.category c " + PUBLIC_STATUS + CATALOG_FILTER)
@@ -57,6 +57,7 @@ public interface ChatProductRepository extends Repository<Product, Long> {
                             @Param("term") String term, @Param("category") String category, Pageable pageable);
 
     interface CatalogName {
+        Long getId();
         String getName();
         String getBrand();
     }

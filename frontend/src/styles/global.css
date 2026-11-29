@@ -756,6 +756,22 @@ img {
   padding: 8px 12px;
 }
 
+.km-chat-feedback {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.km-chat-feedback .km-chat-chip {
+  min-height: 32px;
+}
+
+.km-chat-feedback .km-chat-chip[aria-pressed="true"] {
+  background-color: var(--color-primary);
+  color: var(--color-on-primary, white);
+}
+
 .km-chat-suggestions {
   display: flex;
   gap: 6px;

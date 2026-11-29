@@ -90,7 +90,9 @@ class RuleBasedChatbotServiceTest {
         assertEquals("rule", ruleResponse.mode());
         assertTrue(ruleResponse.products().isEmpty());
         assertEquals(ruleResponse, ai.reply(question));
-        verifyNoInteractions(products, executor);
+        verify(products, never()).findPublicProductsByIds(any());
+        verify(products, never()).recommend(any(), any(), any(), any(), any(), any());
+        verifyNoInteractions(executor);
     }
 
     @Test
@@ -100,6 +102,37 @@ class RuleBasedChatbotServiceTest {
         assertEquals("clarify", response.intent());
         assertTrue(response.products().isEmpty());
         verifyNoInteractions(products);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "MX, 5, Có thể lắp theo thông số shop",
+        "Optical, 5, Không tương thích",
+        "MX, 3, Không tương thích",
+        "MX, 0, Chưa đủ dữ liệu"
+    })
+    void namedCompatibility_requiresEvidenceForEachSwitchSpec(String family, int pins, String expected) {
+        var board = part(10, "kit-ban-phim", "Kit KM75 Barebone 75%", 1_000_000, 2, "75%", null,
+            "{\"switchFamily\":\"MX\",\"supportedPins\":[5],\"stem\":\"MX\",\"hotSwap\":true}");
+        var switches = part(11, "switch", "Cherry MX Red (gói 35)", 190_000, 4, null, "Linear",
+            "{\"switchFamily\":\"" + family + "\",\"pinCount\":" + pins + ",\"stem\":\"MX\"}");
+        var boardName = mock(ChatProductRepository.CatalogName.class);
+        when(boardName.getId()).thenReturn(board.getId());
+        when(boardName.getName()).thenReturn(board.getName());
+        var switchName = mock(ChatProductRepository.CatalogName.class);
+        when(switchName.getId()).thenReturn(switches.getId());
+        when(switchName.getName()).thenReturn(switches.getName());
+        when(products.findPublicCatalogNames()).thenReturn(List.of(boardName, switchName));
+        when(products.findPublicProductsByIds(any())).thenReturn(List.of(board, switches));
+
+        var response = chatbot.reply("Cherry MX Red lắp được vào KM75 không?");
+
+        assertEquals("catalogCompatibility", response.intent());
+        assertTrue(response.answer().startsWith(expected), response.answer());
+        assertTrue(response.products().isEmpty());
+        var hotSwap = chatbot.reply("Cherry MX Red với KM75 có hot-swap không?");
+        assertEquals("catalogCompatibility", hotSwap.intent());
+        assertTrue(hotSwap.answer().startsWith(expected), hotSwap.answer());
     }
 
     @Test

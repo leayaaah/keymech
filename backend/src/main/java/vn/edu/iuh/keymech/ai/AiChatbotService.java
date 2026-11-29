@@ -1,8 +1,12 @@
 package vn.edu.iuh.keymech.ai;
 
+import com.google.genai.errors.ApiException;
+import com.google.genai.errors.GenAiIOException;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -12,6 +16,7 @@ import java.util.concurrent.Future;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -72,6 +77,7 @@ public class AiChatbotService implements ChatbotService {
     private final VectorStore store;
     private final ChatClient chat;
     private final ChatQueryEmbeddings embeddings;
+    private final ChatCircuitBreaker providerCircuit = new ChatCircuitBreaker(3, Duration.ofSeconds(30), Clock.systemUTC());
     private final ExecutorService executor;
     private final int timeoutSeconds;
     private final String systemPrompt;
@@ -111,16 +117,24 @@ public class AiChatbotService implements ChatbotService {
         ChatResponse advice = rule.componentAdvice(criteria, context);
         if (advice != null) return advice;
 
+        var attempt = providerCircuit.acquire();
+        if (attempt == null) {
+            log.debug("Chatbot fallback reason=provider_circuit_open");
+            return rule.reply(criteria, context);
+        }
+        var providerStarted = new AtomicBoolean();
+        var outcome = ChatCircuitBreaker.Outcome.SKIPPED;
         Future<ChatResponse> task = null;
         try {
             task = executor.submit(() -> {
                 try {
-                    return answer(criteria, context);
+                    return answer(criteria, context, providerStarted);
                 } finally {
                     embeddings.clear();
                 }
             });
             ChatResponse response = task.get(timeoutSeconds, TimeUnit.SECONDS);
+            if (providerStarted.get()) outcome = ChatCircuitBreaker.Outcome.SUCCESS;
             if (response != null) return response;
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
@@ -128,17 +142,30 @@ public class AiChatbotService implements ChatbotService {
         } catch (ExecutionException e) {
             // Thông báo gốc từ nhà cung cấp có thể chứa dữ liệu hoặc thông tin xác thực của yêu cầu.
             Throwable cause = e.getCause();
-            log.debug("Chatbot dùng câu trả lời rule vì truy xuất hoặc sinh câu trả lời AI thất bại ({})",
+            if (providerFailure(cause)) outcome = ChatCircuitBreaker.Outcome.FAILURE;
+            log.debug("Chatbot fallback reason={} exception={}",
+                outcome == ChatCircuitBreaker.Outcome.FAILURE ? "provider_error" : "retrieval_error",
                 cause == null ? e.getClass().getSimpleName() : cause.getClass().getSimpleName());
-        } catch (RejectedExecutionException | TimeoutException e) {
-            log.debug("Chatbot dùng câu trả lời rule ({})", e.getClass().getSimpleName());
+        } catch (TimeoutException e) {
+            if (providerStarted.get()) outcome = ChatCircuitBreaker.Outcome.FAILURE;
+            log.debug("Chatbot fallback reason=deadline providerStarted={}", providerStarted.get());
+        } catch (RejectedExecutionException e) {
+            log.debug("Chatbot fallback reason=executor_busy");
         } finally {
             if (task != null && !task.isDone()) task.cancel(true);
+            providerCircuit.complete(attempt, outcome);
         }
         return rule.reply(criteria, context);
     }
 
-    private ChatResponse answer(SearchCriteria criteria, ChatContext context) {
+    private static boolean providerFailure(Throwable error) {
+        for (Throwable cause = error; cause != null; cause = cause.getCause()) {
+            if (cause instanceof ApiException || cause instanceof GenAiIOException) return true;
+        }
+        return false;
+    }
+
+    private ChatResponse answer(SearchCriteria criteria, ChatContext context, AtomicBoolean providerStarted) {
         String question = criteria.text();
         var names = catalog.names();
         String genericQuery = catalogQuery(question, Set.of());
@@ -154,6 +181,7 @@ public class AiChatbotService implements ChatbotService {
                 || "switch".equals(criteria.category()));
         var eligibleIds = explanation ? List.<Long>of() : products.findAvailableCatalogIds(
             criteria.layout(), criteria.minPrice(), criteria.budget(), criteria.category());
+        if (!eligibleIds.isEmpty()) providerStarted.set(true);
         if (!eligibleIds.isEmpty() && !genericQuery.isBlank()) embeddings.prepare(query, genericQuery);
         var ids = searchProducts(query, eligibleIds);
         if (requiresProducts && ids.isEmpty()) {
@@ -166,6 +194,7 @@ public class AiChatbotService implements ChatbotService {
         }
 
         var filters = new FilterExpressionBuilder();
+        providerStarted.set(true);
         var knowledge = search(genericQuery, 3, KNOWLEDGE_SIMILARITY, filters.eq("type", "KNOWLEDGE"), "KNOWLEDGE");
         if (knowledge.isEmpty()) {
             log.debug("Chatbot không gọi model vì không tìm được tài liệu kiến thức phù hợp");

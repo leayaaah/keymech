@@ -1,10 +1,15 @@
 package vn.edu.iuh.keymech.ai;
 
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Collectors;
 import java.util.regex.Pattern;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionalEventListener;
@@ -37,7 +42,7 @@ final class ChatCatalog {
         long now = System.nanoTime();
         if (names != null && now - expiresAt < 0) return names;
         var terms = new HashSet<String>();
-        var mentions = new HashSet<String>();
+        var mentions = new HashMap<String, Set<Long>>();
         for (var item : products.findPublicCatalogNames()) {
             String name = RuleBasedChatbotService.normalize(item.getName());
             String brand = RuleBasedChatbotService.normalize(item.getBrand());
@@ -45,11 +50,13 @@ final class ChatCatalog {
                 .filter(token -> token.chars().anyMatch(Character::isLetter)).forEach(terms::add);
             String normalizedName = nameWords(MODEL_SUFFIX.matcher(name).replaceFirst(""));
             if (!normalizedName.isBlank()) {
-                mentions.add(normalizedName);
-                MODEL_CODE.matcher(normalizedName).results().map(result -> result.group()).forEach(mentions::add);
+                addName(mentions, normalizedName, item.getId());
+                MODEL_CODE.matcher(normalizedName).results().map(result -> result.group())
+                    .forEach(code -> addName(mentions, code, item.getId()));
             }
         }
-        names = new Names(Set.copyOf(terms), Set.copyOf(mentions));
+        mentions.replaceAll((name, ids) -> Set.copyOf(ids));
+        names = new Names(Set.copyOf(terms), Map.copyOf(mentions));
         expiresAt = now + NAME_TTL;
         return names;
     }
@@ -72,10 +79,33 @@ final class ChatCatalog {
         return RuleBasedChatbotService.normalize(text).replaceAll("[^a-z0-9]+", " ").strip();
     }
 
-    record Names(Set<String> terms, Set<String> products) {
+    private static void addName(Map<String, Set<Long>> names, String alias, Long id) {
+        names.computeIfAbsent(alias, ignored -> new HashSet<>()).add(id);
+    }
+
+    record Names(Set<String> terms, Map<String, Set<Long>> products) {
         boolean mentionsProduct(String answer) {
             String normalized = " " + nameWords(answer) + " ";
-            return products.stream().anyMatch(name -> normalized.contains(" " + name + " "));
+            return products.keySet().stream().anyMatch(name -> normalized.contains(" " + name + " "));
+        }
+
+        Set<Long> referencedIds(String question) {
+            String normalized = " " + nameWords(question) + " ";
+            var hits = new ArrayList<Reference>();
+            products.forEach((name, ids) -> {
+                String word = " " + name + " ";
+                for (int start = normalized.indexOf(word); start >= 0; start = normalized.indexOf(word, start + 1)) {
+                    hits.add(new Reference(start, start + word.length(), ids));
+                }
+            });
+            return hits.stream().filter(hit -> hits.stream().noneMatch(other -> other.contains(hit)))
+                .flatMap(hit -> hit.ids().stream()).collect(Collectors.toUnmodifiableSet());
+        }
+    }
+
+    private record Reference(int start, int end, Set<Long> ids) {
+        boolean contains(Reference other) {
+            return start <= other.start && end >= other.end && (start < other.start || end > other.end);
         }
     }
 

@@ -62,6 +62,7 @@ class ChatbotRagIntegrationTests {
     private static final AtomicReference<String> CHAT_BODY = new AtomicReference<>();
     private static final AtomicReference<String> ANSWER = new AtomicReference<>();
     private static final AtomicInteger QUERY_CALLS = new AtomicInteger();
+    private static final AtomicInteger PROVIDER_FAILURES = new AtomicInteger();
     private static final AtomicReference<List<String>> QUERY_INPUTS = new AtomicReference<>();
     private static final String VALUES = "1," + String.join(",", Collections.nCopies(767, "0"));
     private static final String UNRELATED_VALUES = "0,1," + String.join(",", Collections.nCopies(766, "0"));
@@ -218,6 +219,19 @@ class ChatbotRagIntegrationTests {
         } finally {
             SLOW_CHAT.set(false);
         }
+        PROVIDER_FAILURES.set(0);
+        PROVIDER_ERROR.set(true);
+        try {
+            for (int i = 0; i < 3; i++) {
+                assertThat(chat(mvc, "Layout 75% là gì?", null).path("mode").asString()).isEqualTo("rule");
+            }
+            int failures = PROVIDER_FAILURES.get();
+            assertThat(failures).isBetween(1, 3);
+            assertThat(chat(mvc, "Layout 75% là gì?", null).path("mode").asString()).isEqualTo("rule");
+            assertThat(PROVIDER_FAILURES.get()).isEqualTo(failures);
+        } finally {
+            PROVIDER_ERROR.set(false);
+        }
     }
 
     private void verifyCustomConversation(MockMvc mvc) throws Exception {
@@ -293,6 +307,7 @@ class ChatbotRagIntegrationTests {
             String request = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
             String operation = exchange.getRequestURI().getPath();
             if (PROVIDER_ERROR.get()) {
+                PROVIDER_FAILURES.incrementAndGet();
                 send(exchange, 503, "{\"error\":{\"code\":503,\"message\":\"fixture unavailable\",\"status\":\"UNAVAILABLE\"}}");
             } else if (operation.endsWith(":batchEmbedContents")) {
                 var embeddings = new StringJoiner(",", "{\"embeddings\":[", "]}");
