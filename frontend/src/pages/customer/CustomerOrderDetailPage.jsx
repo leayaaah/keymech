@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { orderApi } from '../../api/orderApi';
 import ErrorState from '../../components/ErrorState';
@@ -12,6 +12,8 @@ import {
   paymentStatusLabels,
 } from '../../utils/orderLabels';
 import '../../styles/auth.css';
+
+const VietQrPayment = lazy(() => import('./VietQrPayment'));
 
 function statusBadgeClass(status) {
   if (status === 'COMPLETED') return 'km-badge km-badge--success';
@@ -33,6 +35,26 @@ function OrderDetail({ id, success }) {
   const [order, setOrder] = useState(null);
   const [error, setError] = useState(null);
   const [reload, setReload] = useState(0);
+  const [confirmCancel, setConfirmCancel] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
+  const [cancelError, setCancelError] = useState('');
+
+  async function cancelOrder() {
+    setCancelling(true);
+    setCancelError('');
+    try {
+      setOrder(await orderApi.cancelMine(id));
+      setConfirmCancel(false);
+    } catch (err) {
+      setCancelError(err.response?.data?.message || 'Không thể hủy đơn hàng. Vui lòng thử lại.');
+      if (err.response?.status === 409) {
+        setConfirmCancel(false);
+        setReload((value) => value + 1);
+      }
+    } finally {
+      setCancelling(false);
+    }
+  }
 
   useEffect(() => {
     let active = true;
@@ -74,6 +96,14 @@ function OrderDetail({ id, success }) {
   if (!order) {
     return <Loading message="Đang tải chi tiết đơn hàng..." />;
   }
+
+  const paymentPanel = order.paymentMethod === 'BANK_TRANSFER'
+    && order.paymentStatus === 'UNPAID' && order.status !== 'CANCELLED'
+    && (
+      <Suspense fallback={null}>
+        <VietQrPayment order={order} onOrderUpdate={setOrder} />
+      </Suspense>
+    );
 
   if (success) {
     return (
@@ -123,6 +153,8 @@ function OrderDetail({ id, success }) {
             <div>{order.shippingAddress}</div>
           </div>
         </div>
+
+        {paymentPanel}
 
         <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', marginTop: '8px' }}>
           <Link to={`/customer/orders/${order.id}`} className="km-btn km-btn-primary">
@@ -213,6 +245,29 @@ function OrderDetail({ id, success }) {
           </div>
         </section>
       </div>
+
+      {paymentPanel}
+
+      {(order.canCancel || cancelError) && (
+        <section className="km-account-card" aria-label="Thao tác đơn hàng">
+          {cancelError && <p className="km-alert-error" role="alert">{cancelError}</p>}
+          {order.canCancel && (confirmCancel ? (
+            <div>
+              <p>Bạn có muốn hủy đơn hàng {order.orderCode}?</p>
+              <div className="km-modal-actions">
+                <button type="button" className="km-btn km-btn-soft" disabled={cancelling}
+                  onClick={() => setConfirmCancel(false)}>Giữ đơn hàng</button>
+                <button type="button" className="km-btn km-btn-danger" disabled={cancelling}
+                  onClick={cancelOrder}>{cancelling ? 'Đang hủy…' : 'Xác nhận hủy'}</button>
+              </div>
+            </div>
+          ) : (
+            <button type="button" className="km-btn km-btn-danger-soft" onClick={() => setConfirmCancel(true)}>
+              Hủy đơn
+            </button>
+          ))}
+        </section>
+      )}
 
       <section className="km-account-card">
         <h2>Sản phẩm trong đơn ({(order.items ?? []).length})</h2>

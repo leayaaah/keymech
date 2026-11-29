@@ -239,7 +239,7 @@ export default function CheckoutPage() {
               <div className="km-radio-card-body">
                 <span className="km-radio-card-title">Chuyển khoản ngân hàng</span>
                 <span className="km-radio-card-desc">
-                  Chuyển khoản theo thông tin bên dưới để nhân viên đối soát xác nhận đơn.
+                  Xem mã VietQR và thông tin chuyển khoản sau khi đặt hàng.
                 </span>
               </div>
             </label>
@@ -247,10 +247,7 @@ export default function CheckoutPage() {
             {paymentMethod === 'BANK_TRANSFER' && (
               <div className="km-alert-info">
                 <strong>Thông tin chuyển khoản thử nghiệm</strong>
-                <div>Ngân hàng: Vietcombank</div>
-                <div>Số tài khoản: 0123 456 789</div>
-                <div>Chủ tài khoản: KEYMECH</div>
-                <div>Chuyển khoản được nhân viên xác nhận sau khi tiếp nhận đơn. Không thực hiện giao dịch thật.</div>
+                <div>Mã VietQR thử nghiệm sẽ hiện sau khi đặt hàng. Vui lòng không chuyển tiền thật.</div>
               </div>
             )}
 

@@ -1,6 +1,7 @@
 package vn.edu.iuh.keymech.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
@@ -50,7 +51,23 @@ class OrderServiceIntegrationTests {
         assertEquals(BigDecimal.valueOf(3_000_000), saved.getTotalAmount());
         assertEquals(1, saved.getItems().size());
         assertEquals(2, saved.getItems().getFirst().getQuantity());
+        assertNull(saved.getPaymentExpiresAt());
         assertEquals(1, products.findById(product.getId()).orElseThrow().getStockQuantity());
+    }
+
+    @Test
+    void startsTenMinuteWindowForBankTransfer() {
+        User user = customer();
+        Product product = product(3, 1_500_000);
+        var placed = service.placeOrder(user.getId(),
+            new CheckoutRequest("Nguyễn An", "0901234567", "12 Nguyễn Trãi", PaymentMethod.BANK_TRANSFER),
+            Map.of(product.getId(), 1));
+        entityManager.flush();
+        entityManager.clear();
+
+        var saved = orders.findById(placed.response().id()).orElseThrow();
+        assertEquals(saved.getOrderDate().plusMinutes(10), saved.getPaymentExpiresAt());
+        assertEquals(2, products.findById(product.getId()).orElseThrow().getStockQuantity());
     }
 
     private User customer() {

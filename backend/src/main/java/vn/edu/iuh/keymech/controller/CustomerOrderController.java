@@ -3,6 +3,7 @@ package vn.edu.iuh.keymech.controller;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -30,5 +31,10 @@ public class CustomerOrderController {
     @GetMapping("/{id}")
     public CustomerOrderResponse detail(@AuthenticationPrincipal AppUserDetails customer, @PathVariable long id) {
         return orders.detail(customer.getId(), id);
+    }
+
+    @PutMapping("/{id}/cancel")
+    public CustomerOrderResponse cancel(@AuthenticationPrincipal AppUserDetails customer, @PathVariable long id) {
+        return orders.cancel(customer.getId(), id);
     }
 }

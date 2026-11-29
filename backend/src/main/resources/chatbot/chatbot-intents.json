@@ -14,5 +14,7 @@
   "outOfScope": "Xin lỗi, mình chỉ tư vấn bàn phím cơ và phụ kiện. Bạn muốn tìm theo layout hoặc ngân sách nào?",
   "clarify": "Bạn muốn tìm bàn phím lắp sẵn, switch, phụ kiện hay tư vấn Custom? Cho mình biết layout hoặc nhu cầu cụ thể nhé.",
   "recommend": "Đây là các sản phẩm đang hiển thị phù hợp với thông tin bạn cung cấp. Giá và tình trạng hàng được lấy từ cửa hàng.",
-  "noResults": "Mình chưa tìm thấy sản phẩm phù hợp. Bạn thử đổi layout, từ khóa hoặc ngân sách nhé."
+  "popular": "Đây là các mẫu bàn phím cơ phổ biến trên KeyMech, xếp theo số lượng đã bán và hiện còn hàng.",
+  "featuredNoSales": "KeyMech chưa có số liệu bán cho các mẫu phù hợp. Bạn có thể tham khảo những mẫu đang còn hàng dưới đây.",
+  "noResults": "Mình chưa tìm thấy sản phẩm phù hợp. Bạn thử đổi layout, tên sản phẩm hoặc ngân sách nhé."
 }

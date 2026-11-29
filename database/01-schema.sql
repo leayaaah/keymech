@@ -22,7 +22,7 @@ SET FOREIGN_KEY_CHECKS = 0;
 
 -- Dựng lại từ đầu khi dev (bỏ comment nếu cần). Thứ tự: bảng con trước, bảng cha sau.
 -- DROP TABLE IF EXISTS vector_store, user_activity, custom_request_history,
---   custom_request_components, custom_requests, order_items, orders, products, categories, users;
+--   custom_request_components, custom_requests, bank_transaction, order_items, orders, products, categories, users;
 
 -- -----------------------------------------------------------------------------
 -- 1. users
@@ -108,12 +108,33 @@ CREATE TABLE IF NOT EXISTS orders (
   status           VARCHAR(15)   NOT NULL DEFAULT 'NEW',
   total_amount     DECIMAL(14,0) NOT NULL,
   order_date       DATETIME      NOT NULL,
+  payment_expires_at DATETIME    NULL,
   PRIMARY KEY (id),
   UNIQUE KEY uk_orders_order_code (order_code),
   KEY idx_orders_user (user_id),
   KEY idx_orders_order_date (order_date),
+  KEY idx_orders_payment_expiry (status, payment_status, payment_expires_at, id),
   CONSTRAINT fk_orders_user FOREIGN KEY (user_id)
     REFERENCES users (id) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- -----------------------------------------------------------------------------
+-- C-02. Lịch sử sự kiện chuyển khoản và xác nhận thanh toán thủ công.
+-- -----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS bank_transaction (
+  id                  CHAR(36)      CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  reference           VARCHAR(128)  COLLATE utf8mb4_bin NOT NULL,
+  source              VARCHAR(12)   NOT NULL,
+  received_order_code VARCHAR(128)  NOT NULL,
+  amount              DECIMAL(14,0) NOT NULL,
+  order_id            BIGINT        NULL,
+  result              VARCHAR(24)   NOT NULL,
+  created_at          DATETIME(6)   NOT NULL,
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_bank_transaction_reference (reference),
+  KEY idx_bank_transaction_order (order_id),
+  CONSTRAINT fk_bank_transaction_order FOREIGN KEY (order_id)
+    REFERENCES orders (id) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- -----------------------------------------------------------------------------

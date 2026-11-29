@@ -1,6 +1,7 @@
 package vn.edu.iuh.keymech.ai;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -52,6 +53,87 @@ class RuleBasedChatbotServiceTest {
         assertEquals(1, response.products().size());
         assertEquals(BigDecimal.valueOf(1_800_000), response.products().getFirst().price());
         assertEquals("/products/5", response.products().getFirst().url());
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "bàn phím cơ phổ biến trên web,,",
+        "bán chạy nhất,,",
+        "hot nhất shop,,",
+        "75% phổ biến dưới 2 triệu,75%,2000000"
+    })
+    void reply_popularKeyboardUsesStoreCatalogInBothModes(String question, String layout, BigDecimal budget) {
+        var product = new Product();
+        product.setId(5L);
+        product.setName("Bàn phím 75%");
+        product.setPrice(BigDecimal.valueOf(1_800_000));
+        product.setStockQuantity(2);
+        var ranked = mock(ChatProductRepository.PopularProduct.class);
+        when(ranked.getProduct()).thenReturn(product);
+        when(products.findPopular(eq(layout), eq(null), eq(budget), eq(null), any(Pageable.class)))
+            .thenReturn(List.of(ranked));
+
+        var executor = mock(ExecutorService.class);
+        var ai = new AiChatbotService(chatbot, products, catalog, null, null, null, executor, 8);
+        var response = chatbot.reply(question);
+
+        assertEquals("recommend", response.intent());
+        assertTrue(response.answer().contains("chưa có số liệu bán"));
+        assertTrue(response.answer().contains("ngân sách khoảng bao nhiêu?"));
+        assertFalse(response.answer().contains("phổ biến"));
+        assertFalse(response.answer().contains("từ khóa"));
+        assertEquals(List.of(ChatProductResponse.from(product)), response.products());
+        assertEquals(response, ai.reply(question));
+        verifyNoInteractions(executor);
+    }
+
+    @Test
+    void reply_popularKeyboardUsesSalesLabelOnlyForSoldCards() {
+        var soldProduct = new Product();
+        soldProduct.setId(1L);
+        soldProduct.setStockQuantity(2);
+        var sold = mock(ChatProductRepository.PopularProduct.class);
+        when(sold.getProduct()).thenReturn(soldProduct);
+        when(sold.getUnitsSold()).thenReturn(4L);
+        var unsold = mock(ChatProductRepository.PopularProduct.class);
+        when(products.findPopular(eq(null), eq(null), eq(null), eq(null), any(Pageable.class)))
+            .thenReturn(List.of(sold, unsold));
+
+        var response = chatbot.reply("bán chạy nhất");
+
+        assertTrue(response.answer().contains("phổ biến trên KeyMech"));
+        assertEquals(List.of(ChatProductResponse.from(soldProduct)), response.products());
+    }
+
+    @Test
+    void reply_popularKeyboardWithNoMatchesAvoidsInternalTerms() {
+        var response = chatbot.reply("75% phổ biến dưới 2 triệu");
+
+        assertEquals("noResults", response.intent());
+        assertTrue(response.products().isEmpty());
+        assertFalse(response.answer().contains("từ khóa"));
+        assertFalse(response.answer().contains("truy vấn"));
+    }
+
+    @Test
+    void reply_shortKeyboardQuestionOffersProductsAndOneFollowUpInBothModes() {
+        var product = new Product();
+        product.setId(5L);
+        product.setName("Bàn phím 75%");
+        product.setPrice(BigDecimal.valueOf(1_800_000));
+        product.setStockQuantity(2);
+        when(products.recommend(eq(null), eq(null), eq(null), eq(null), eq("ban-phim-co"), any(Pageable.class)))
+            .thenReturn(new PageImpl<>(List.of(product)));
+        var executor = mock(ExecutorService.class);
+        var ai = new AiChatbotService(chatbot, products, catalog, null, null, null, executor, 8);
+
+        var response = chatbot.reply("bàn phím cơ");
+
+        assertEquals("recommend", response.intent());
+        assertEquals(List.of(ChatProductResponse.from(product)), response.products());
+        assertTrue(response.answer().contains("ngân sách khoảng bao nhiêu?"));
+        assertEquals(response, ai.reply("bàn phím cơ"));
+        verifyNoInteractions(executor);
     }
 
     @Test

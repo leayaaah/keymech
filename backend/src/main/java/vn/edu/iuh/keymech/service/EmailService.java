@@ -10,8 +10,10 @@ import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.event.TransactionalEventListener;
 import org.thymeleaf.TemplateEngine;
 import org.thymeleaf.context.Context;
+import vn.edu.iuh.keymech.model.enums.CustomStatus;
 
 @Service
 public class EmailService {
@@ -87,18 +89,26 @@ public class EmailService {
     }
 
     @Async
-    public void sendCustomStatusEmail(String toEmail, CustomStatusData data) {
+    @TransactionalEventListener
+    public void sendCustomStatusEmail(CustomStatusNotice data) {
         try {
             Context context = new Context();
             context.setVariable("requestCode", data.requestCode());
-            context.setVariable("newStatus", data.newStatus());
+            context.setVariable("newStatus", switch (data.newStatus()) {
+                case PENDING -> "Chờ tiếp nhận";
+                case QUOTED -> "Đã báo giá";
+                case ACCEPTED -> "Khách đã đồng ý";
+                case IN_PROGRESS -> "Đang lắp ráp";
+                case COMPLETED -> "Hoàn thành";
+                case REJECTED -> "Từ chối";
+                case CANCELLED -> "Đã hủy";
+            });
             context.setVariable("note", data.note());
 
             String html = templateEngine.process("mail/custom-status", context);
-            sendHtmlEmail(toEmail, "Cập nhật yêu cầu Custom " + data.requestCode(), html);
+            sendHtmlEmail(data.email(), "Cập nhật yêu cầu Custom " + data.requestCode(), html);
         } catch (Exception e) {
-            log.warn("Không thể gửi email cập nhật Custom tới {}: {}", maskEmail(toEmail),
-                e.getClass().getSimpleName());
+            log.warn("Không thể gửi email cập nhật Custom {} ({})", data.requestCode(), e.getClass().getSimpleName());
         }
     }
 
@@ -143,9 +153,5 @@ public class EmailService {
         String lineTotal
     ) {}
 
-    public record CustomStatusData(
-        String requestCode,
-        String newStatus,
-        String note
-    ) {}
+    record CustomStatusNotice(String email, String requestCode, CustomStatus newStatus, String note) {}
 }

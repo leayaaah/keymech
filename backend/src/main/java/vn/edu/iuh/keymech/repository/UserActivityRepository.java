@@ -30,7 +30,7 @@ public interface UserActivityRepository extends JpaRepository<UserActivity, Long
           left join Category directCategory on directCategory.id = a.categoryId
          where a.createdAt >= :since
            and ((:userId is not null and a.userId = :userId)
-             or (:visitorId is not null and a.visitorId = :visitorId))
+             or (:visitorId is not null and a.userId is null and a.visitorId = :visitorId))
          order by a.createdAt desc
         """)
     List<ActivityProfileRow> findProfileRows(@Param("userId") Long userId,

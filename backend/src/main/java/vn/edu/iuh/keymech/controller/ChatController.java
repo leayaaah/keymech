@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.util.WebUtils;
+import vn.edu.iuh.keymech.ai.ChatPersonalization;
 import vn.edu.iuh.keymech.ai.ChatbotService;
 import vn.edu.iuh.keymech.dto.ChatFeedbackRequest;
 import vn.edu.iuh.keymech.dto.ChatMessageResponse;
@@ -35,9 +36,12 @@ public class ChatController {
     private final ChatbotService chatbot;
     private final ChatRateLimiter rateLimiter;
 
-    public ChatController(ChatbotService chatbot, ChatRateLimiter rateLimiter) {
+    private final ChatPersonalization personalization;
+
+    public ChatController(ChatbotService chatbot, ChatRateLimiter rateLimiter, ChatPersonalization personalization) {
         this.chatbot = chatbot;
         this.rateLimiter = rateLimiter;
+        this.personalization = personalization;
     }
 
     @PostMapping
@@ -46,7 +50,9 @@ public class ChatController {
             rateLimiter.checkAndRecord(session, http.getRemoteAddr());
             long startedAt = System.nanoTime();
             UUID answerId = UUID.randomUUID();
-            ChatResponse response = chatbot.reply(request.message(), request.context()).withAnswerId(answerId);
+            ChatResponse response = personalization.recommend(request, http.getUserPrincipal(),
+                (String) session.getAttribute(SessionKeys.VISITOR_ID))
+                .orElseGet(() -> chatbot.reply(request.message(), request.context())).withAnswerId(answerId);
             log.debug("Chatbot response answerId={} mode={} intent={} durationMs={} cards={}",
                 answerId, response.mode(), response.intent(), TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt),
                 response.products().size());

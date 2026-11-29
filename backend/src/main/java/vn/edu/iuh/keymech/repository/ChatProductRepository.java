@@ -27,6 +27,11 @@ public interface ChatProductRepository extends Repository<Product, Long> {
     @Query(PUBLIC_PRODUCTS)
     List<Product> findPublicProducts();
 
+    @Query(PUBLIC_PRODUCTS + " AND p.stockQuantity > 0"
+        + " AND (c.name IN :categories OR p.layout IN :layouts OR p.switchType IN :switchTypes OR p.brand IN :brands)")
+    List<Product> findInterestMatches(@Param("categories") List<String> categories, @Param("layouts") List<String> layouts,
+                                      @Param("switchTypes") List<String> switchTypes, @Param("brands") List<String> brands);
+
     @Query(PUBLIC_PRODUCTS + " AND p.id = :id")
     Optional<Product> findPublicProduct(@Param("id") long id);
 
@@ -55,6 +60,30 @@ public interface ChatProductRepository extends Repository<Product, Long> {
                             @Param("minPrice") BigDecimal minPrice,
                             @Param("maxPrice") BigDecimal maxPrice,
                             @Param("term") String term, @Param("category") String category, Pageable pageable);
+
+    @Query("""
+        SELECT p AS product, SUM(CASE WHEN o.id IS NOT NULL THEN i.quantity ELSE 0 END) AS unitsSold
+          FROM Product p JOIN p.category c
+          LEFT JOIN OrderItem i ON i.product = p
+          LEFT JOIN i.order o ON o.status <> vn.edu.iuh.keymech.model.enums.OrderStatus.CANCELLED
+            AND (o.status = vn.edu.iuh.keymech.model.enums.OrderStatus.COMPLETED
+                 OR o.paymentStatus = vn.edu.iuh.keymech.model.enums.PaymentStatus.PAID)
+        """ + PUBLIC_STATUS + " AND p.stockQuantity > 0 AND c.slug = 'ban-phim-co'" + LAYOUT_FILTER + """
+          AND (:minPrice IS NULL OR p.price >= :minPrice)
+          AND (:maxPrice IS NULL OR p.price <= :maxPrice)
+          AND (:term IS NULL OR LOWER(p.name) LIKE LOWER(CONCAT('%', :term, '%'))
+                            OR LOWER(p.brand) LIKE LOWER(CONCAT('%', :term, '%')))
+        GROUP BY p
+        ORDER BY unitsSold DESC, p.price ASC, p.id ASC
+        """)
+    List<PopularProduct> findPopular(@Param("layout") String layout, @Param("minPrice") BigDecimal minPrice,
+                                     @Param("maxPrice") BigDecimal maxPrice, @Param("term") String term,
+                                     Pageable pageable);
+
+    interface PopularProduct {
+        Product getProduct();
+        long getUnitsSold();
+    }
 
     interface CatalogName {
         Long getId();

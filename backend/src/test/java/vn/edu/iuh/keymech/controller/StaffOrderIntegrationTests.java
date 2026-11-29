@@ -14,6 +14,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -205,6 +206,29 @@ class StaffOrderIntegrationTests {
         }
         mvc.perform(change(order.getId(), "status", "{\"status\":\"CANCELLED\"}"))
             .andExpect(status().isConflict()).andExpect(jsonPath("$.error").value("PAYMENT_NOT_EDITABLE"));
+        assertThat(reloadProduct(product.getId()).getStockQuantity()).isEqualTo(5);
+    }
+
+    @Test
+    @DisplayName("A-05: đơn đã thanh toán giữ nguyên số lượng, tiền và tồn kho")
+    void paidOrderRejectsQuantityChanges() throws Exception {
+        Order order = order("PAID-EDIT", "2026-11-18T10:30:00", OrderStatus.NEW);
+        long orderId = order.getId();
+        long itemId = order.getItems().getFirst().getId();
+        mvc.perform(change(orderId, "payment", "{\"paymentStatus\":\"PAID\"}"))
+            .andExpect(status().isOk());
+
+        mvc.perform(update(orderId, itemId, 3))
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.error").value("PAYMENT_NOT_EDITABLE"));
+        mvc.perform(change(orderId, "status", "{\"status\":\"CONFIRMED\"}"))
+            .andExpect(status().isOk());
+        mvc.perform(update(orderId, itemId, 1))
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.error").value("PAYMENT_NOT_EDITABLE"));
+
+        entityManager.clear();
+        Order saved = entityManager.find(Order.class, orderId);
+        assertThat(saved.getItems().getFirst().getQuantity()).isEqualTo(2);
+        assertThat(saved.getTotalAmount()).isEqualByComparingTo("200");
         assertThat(reloadProduct(product.getId()).getStockQuantity()).isEqualTo(5);
     }
 

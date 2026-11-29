@@ -41,7 +41,7 @@ public class Order {
     @Column(name = "shipping_address", nullable = false, length = 255)
     private String shippingAddress;
 
-    @Enumerated(EnumType.STRING)
+    @Convert(converter = OrderPaymentMethodConverter.class)
     @Column(name = "payment_method", nullable = false, length = 20)
     private PaymentMethod paymentMethod;
 
@@ -58,6 +58,9 @@ public class Order {
 
     @Column(name = "order_date", nullable = false)
     private LocalDateTime orderDate;
+
+    @Column(name = "payment_expires_at")
+    private LocalDateTime paymentExpiresAt;
 
     @OneToMany(mappedBy = "order", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<OrderItem> items = new ArrayList<>();

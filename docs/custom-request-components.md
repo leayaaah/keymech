@@ -9,6 +9,8 @@ Customer chọn một kit gồm vỏ, plate và PCB, một mẫu switch, một b
 - `GET /api/custom-requests/my/{id}` và chi tiết tương ứng của Staff trả bản chụp linh kiện. Yêu cầu cũ có `components: []` và vẫn hiển thị các trường cấu hình trước đây.
 - Guest nhận `401`. Staff và Admin nhận `403` khi gọi nhóm API Customer. Thiếu lựa chọn trả `400 VALIDATION_ERROR`. Sai tương thích trả `400 CUSTOM_COMPONENT_INCOMPATIBLE`. Linh kiện bị ẩn hoặc không còn tồn tại trả `409 CUSTOM_COMPONENT_UNAVAILABLE`. Thiếu tồn kho trả `409 OUT_OF_STOCK`.
 
+Khi trạng thái thay đổi, hệ thống gửi email bất đồng bộ cho chủ yêu cầu sau khi giao dịch và lịch sử đã commit. Email có trạng thái mới và ghi chú nếu Staff hoặc Admin đã nhập. Lưu báo giá nháp không gửi email.
+
 ## Thông số bắt buộc trong `products.specs`
 
 | Sản phẩm | Thông số dùng để kiểm tra |

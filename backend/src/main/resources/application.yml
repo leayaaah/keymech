@@ -12,7 +12,7 @@ spring:
   jpa:
     open-in-view: false
     hibernate:
-      ddl-auto: validate        # schema chỉ sửa ở database/01-schema.sql
+      ddl-auto: validate        # quản lý schema bằng SQL trong database/
     properties:
       hibernate.jdbc.time_zone: Asia/Ho_Chi_Minh
 
@@ -51,11 +51,19 @@ server:
         http-only: true
         same-site: lax
 
+payment:
+  demo:
+    enabled: ${PAYMENT_DEMO_ENABLED:false}
+  vietqr:
+    bank-bin: "${VIETQR_BANK_BIN:}"
+    account-number: "${VIETQR_ACCOUNT_NUMBER:}"
+
 app:
   cors-origin: ${APP_CORS_ORIGIN:http://localhost:5173}
   upload-dir: ${APP_UPLOAD_DIR:./uploads}
   chatbot:
     mode: ${APP_CHATBOT_MODE:rule}   # ai | rule
+    personalization: ${APP_CHATBOT_PERSONALIZATION:false}
     timeout-seconds: 8
     rate-limit-per-minute: 10
     rate-limit-per-minute-ip: 40

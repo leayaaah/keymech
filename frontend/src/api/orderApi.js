@@ -10,4 +10,16 @@ export const orderApi = {
   getMine(id) {
     return axiosClient.get(`/orders/my/${encodeURIComponent(id)}`);
   },
+  cancelMine(id) {
+    return axiosClient.put(`/orders/my/${encodeURIComponent(id)}/cancel`);
+  },
+  getPaymentDemoConfig() {
+    return axiosClient.get('/config/payment-demo');
+  },
+  getPaymentRecipient() {
+    return axiosClient.get('/orders/payment-recipient');
+  },
+  simulateBankTransfer(id) {
+    return axiosClient.post(`/orders/my/${encodeURIComponent(id)}/simulate-bank-transfer`);
+  },
 };

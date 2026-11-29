@@ -11,12 +11,16 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.context.WebApplicationContext;
 import vn.edu.iuh.keymech.model.User;
+import vn.edu.iuh.keymech.model.UserActivity;
+import vn.edu.iuh.keymech.model.enums.EventType;
+import vn.edu.iuh.keymech.util.SessionKeys;
 import vn.edu.iuh.keymech.model.Category;
 import vn.edu.iuh.keymech.model.Product;
 import vn.edu.iuh.keymech.model.enums.Role;
@@ -26,6 +30,7 @@ import vn.edu.iuh.keymech.repository.ProductRepository;
 import vn.edu.iuh.keymech.repository.UserRepository;
 import vn.edu.iuh.keymech.security.AppUserDetails;
 
+import static org.hamcrest.Matchers.containsString;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.anonymous;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
@@ -38,7 +43,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest
+@SpringBootTest(properties = "app.chatbot.personalization=true")
 @Transactional
 class PostUiApiIntegrationTests {
     @Autowired WebApplicationContext context;
@@ -321,12 +326,59 @@ class PostUiApiIntegrationTests {
                 .andExpect(jsonPath("$.status").value("HIDDEN"));
     }
 
+    @Test
+    @DisplayName("TC-BOT-17, TC-BOT-18: gợi ý theo hồ sơ của khách trong đúng phiên và tài khoản")
+    void chatUsesOnlyTheCurrentGuestOrCustomerProfile() throws Exception {
+        Product preferred = part("ban-phim-co", "Phím gợi ý", "Linear", "{}");
+        preferred.setBrand("ChatTest-" + UUID.randomUUID());
+        Product hidden = part("ban-phim-co", "Phím ẩn", "Linear", "{}");
+        hidden.setBrand(preferred.getBrand());
+        hidden.setStatus(VisibilityStatus.HIDDEN);
+        Product soldOut = part("ban-phim-co", "Phím hết hàng", "Linear", "{}");
+        soldOut.setBrand(preferred.getBrand());
+        soldOut.setStockQuantity(0);
+
+        var session = new MockHttpSession();
+        String visitorId = UUID.randomUUID().toString();
+        session.setAttribute(SessionKeys.VISITOR_ID, visitorId);
+        var activity = new UserActivity();
+        activity.setVisitorId(visitorId);
+        activity.setEventType(EventType.VIEW_PRODUCT);
+        activity.setProductId(preferred.getId());
+        entityManager.persist(activity);
+        entityManager.flush();
+
+        String question = "{\"message\":\"Gợi ý cho mình một cái phù hợp?\"}";
+        mvc.perform(post("/api/chat").session(session).contentType(MediaType.APPLICATION_JSON).content(question))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.products[0].id").value(preferred.getId()))
+            .andExpect(jsonPath("$.answer").value(containsString("layout 75%")))
+            .andExpect(jsonPath("$.products[?(@.id == %d)]", hidden.getId()).isEmpty())
+            .andExpect(jsonPath("$.products[?(@.id == %d)]", soldOut.getId()).isEmpty());
+
+        User owner = saveAccount(Role.CUSTOMER);
+        activity.setUserId(owner.getId());
+        entityManager.flush();
+        mvc.perform(post("/api/chat").session(session).contentType(MediaType.APPLICATION_JSON).content(question))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.intent").value("clarify"))
+            .andExpect(jsonPath("$.answer").value(containsString("ngân sách")));
+        mvc.perform(post("/api/chat").with(user(new AppUserDetails(owner)))
+                .contentType(MediaType.APPLICATION_JSON).content(question))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.products[0].id").value(preferred.getId()));
+        mvc.perform(post("/api/chat").with(customer).session(session)
+                .contentType(MediaType.APPLICATION_JSON).content(question))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.intent").value("clarify"));
+    }
+
     private RequestPostProcessor account(Role role) {
+        return user(new AppUserDetails(saveAccount(role)));
+    }
+
+    private User saveAccount(Role role) {
         User account = new User();
         account.setEmail("api-check-" + UUID.randomUUID() + "@example.test");
         account.setFullName("Tài khoản kiểm thử");
         account.setPassword("test-only");
         account.setRole(role);
-        return user(new AppUserDetails(users.save(account)));
+        return users.save(account);
     }
 }
