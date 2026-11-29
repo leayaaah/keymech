@@ -9,15 +9,16 @@ import ChatWidget from '../components/ChatWidget';
  * Biểu tượng giỏ hàng và Chatbot chỉ hiển thị với Guest và Customer.
  */
 export function GuestLayout() {
-  const { user, logout } = useAuth();
+  const { user, loading, logout } = useAuth();
   const navigate = useNavigate();
   const [cartCount, setCartCount] = useState(0);
 
   // Biểu tượng giỏ hàng và chatbot chỉ hiện với Guest (chưa đăng nhập) hoặc Customer
-  const showCartAndChatbot = !user || user.role === 'CUSTOMER';
+  const showCartAndChatbot = !loading && (!user || user.role === 'CUSTOMER');
+  const displayedCartCount = showCartAndChatbot ? cartCount : 0;
 
   useEffect(() => {
-    if (!showCartAndChatbot) {
+    if (loading || !showCartAndChatbot) {
       return;
     }
 
@@ -42,11 +43,11 @@ export function GuestLayout() {
       active = false;
       window.removeEventListener('keymech:cart-updated', fetchCartCount);
     };
-  }, [showCartAndChatbot, user]);
+  }, [loading, showCartAndChatbot, user]);
 
   const handleLogout = async () => {
     await logout();
-    navigate('/');
+    navigate('/', { replace: true, state: null });
   };
 
   const handleQuickSearch = (event) => {
@@ -113,7 +114,7 @@ export function GuestLayout() {
                   <circle cx="20" cy="21" r="1" />
                   <path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6" strokeLinecap="round" strokeLinejoin="round" />
                 </svg>
-                {cartCount > 0 && <span className="km-cart-badge">{cartCount}</span>}
+                {displayedCartCount > 0 && <span className="km-cart-badge">{displayedCartCount}</span>}
               </Link>
             )}
 

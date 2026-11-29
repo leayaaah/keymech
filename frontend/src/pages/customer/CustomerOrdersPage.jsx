@@ -13,7 +13,21 @@ import {
 } from '../../utils/orderLabels';
 import '../../styles/auth.css';
 
-const STATUS_FILTER_LABELS = ['Đang xử lý', 'Đang giao', 'Hoàn thành', 'Đã hủy'];
+const STATUS_FILTERS = [
+  { value: 'ALL', label: 'Tất cả' },
+  { value: 'PROCESSING', label: 'Đang xử lý' },
+  { value: 'SHIPPING', label: 'Đang giao' },
+  { value: 'COMPLETED', label: 'Hoàn thành' },
+  { value: 'CANCELLED', label: 'Đã hủy' },
+];
+
+function matchesFilter(order, filter) {
+  if (filter === 'ALL') return true;
+  if (filter === 'PROCESSING') {
+    return order.status === 'NEW' || order.status === 'CONFIRMED';
+  }
+  return order.status === filter;
+}
 
 function statusBadgeClass(status) {
   if (status === 'COMPLETED') return 'km-badge km-badge--success';
@@ -28,6 +42,7 @@ function statusBadgeClass(status) {
 export default function CustomerOrdersPage() {
   const navigate = useNavigate();
   const [page, setPage] = useState(0);
+  const [statusFilter, setStatusFilter] = useState('ALL');
   const [result, setResult] = useState(null);
   const [error, setError] = useState('');
   const [reload, setReload] = useState(0);
@@ -50,9 +65,13 @@ export default function CustomerOrdersPage() {
   }, [page, reload]);
 
   function goToPage(nextPage) {
+    setStatusFilter('ALL');
     setResult(null);
     setPage(nextPage);
   }
+
+  const orders = result?.content ?? [];
+  const filteredOrders = orders.filter((order) => matchesFilter(order, statusFilter));
 
   return (
     <div className="km-order-list">
@@ -60,13 +79,27 @@ export default function CustomerOrdersPage() {
         Đơn hàng của tôi
       </h1>
       <div>
-        <div className="km-order-filters" role="group" aria-label="Lọc theo trạng thái đơn hàng" aria-describedby="order-filter-hint">
-          <button type="button" className="km-btn km-btn-soft" aria-pressed="true">Tất cả</button>
-          {STATUS_FILTER_LABELS.map((label) => (
-            <button key={label} type="button" className="km-btn km-btn-ghost" disabled>{label}</button>
-          ))}
+        <div className="km-order-filter-pills" role="group" aria-label="Lọc theo trạng thái đơn hàng">
+          {STATUS_FILTERS.map((item) => {
+            const count = orders.filter((order) => matchesFilter(order, item.value)).length;
+            const label = orders.length > 0 ? `${item.label} (${count})` : item.label;
+            const isActive = statusFilter === item.value;
+            return (
+              <button
+                key={item.value}
+                type="button"
+                className={`km-order-pill-btn ${isActive ? 'active' : ''}`}
+                aria-pressed={isActive}
+                onClick={() => setStatusFilter(item.value)}
+              >
+                {label}
+              </button>
+            );
+          })}
         </div>
-        <p id="order-filter-hint" className="km-field-hint">Bộ lọc trạng thái đang được phát triển.</p>
+        {result?.totalPages > 1 && statusFilter !== 'ALL' && (
+          <p className="km-field-hint">Đang lọc trên trang hiện tại.</p>
+        )}
       </div>
 
       {error ? (
@@ -80,17 +113,24 @@ export default function CustomerOrdersPage() {
         />
       ) : !result ? (
         <Loading message="Đang tải đơn hàng..." />
-      ) : (result.content ?? []).length === 0 ? (
+      ) : orders.length === 0 ? (
         <EmptyState
           title="Bạn chưa có đơn hàng nào"
           description="Khi bạn đặt mua bàn phím cơ hoặc linh kiện, đơn hàng sẽ hiển thị tại đây."
           actionText="Khám phá sản phẩm"
           onAction={() => navigate('/products')}
         />
+      ) : filteredOrders.length === 0 ? (
+        <EmptyState
+          title="Không có đơn hàng ở trạng thái này"
+          description="Thử chọn trạng thái khác hoặc xem tất cả đơn hàng của bạn."
+          actionText="Xem tất cả đơn hàng"
+          onAction={() => setStatusFilter('ALL')}
+        />
       ) : (
         <>
           <div className="km-order-cards">
-            {result.content.map((order) => (
+            {filteredOrders.map((order) => (
               <article key={order.id} className="km-panel km-order-card">
                 <div className="km-order-card-row">
                   <div>

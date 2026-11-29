@@ -73,10 +73,10 @@ export function ChangePasswordPage() {
 
       <form
         className="km-account-card"
-        style={{ maxWidth: '650px' }}
         onSubmit={handleSubmit}
         noValidate
       >
+        <h2>Cập nhật mật khẩu</h2>
         {serverError && (
           <div role="alert" className="km-alert-error">
             {serverError}
@@ -143,15 +143,14 @@ export function ChangePasswordPage() {
           {errors.confirmPassword && <p className="km-field-error">{errors.confirmPassword}</p>}
         </div>
 
-        <div>
+        <div className="km-profile-actions" style={{ justifyContent: 'space-between' }}>
+          <p className="km-field-hint" style={{ fontSize: 'var(--text-sm)', margin: 0 }}>
+            Sau khi đổi mật khẩu, hãy sử dụng mật khẩu mới cho lần đăng nhập tiếp theo.
+          </p>
           <button type="submit" className="km-btn km-btn-primary" disabled={submitting}>
             {submitting ? 'Đang cập nhật...' : 'Cập nhật mật khẩu'}
           </button>
         </div>
-
-        <p className="km-field-hint" style={{ fontSize: 'var(--text-sm)' }}>
-          Sau khi đổi mật khẩu, hãy sử dụng mật khẩu mới cho lần đăng nhập tiếp theo.
-        </p>
       </form>
     </>
   );
