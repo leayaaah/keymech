@@ -14,6 +14,7 @@ record SearchCriteria(String text, String category, String layout, ChatPriceRang
     private static final String QUIET = "gõ êm|gõ yên tĩnh|êm|silent|yên tĩnh|ít ồn|bớt ồn|giảm ồn|không ồn|ít tiếng";
     private static final String NO_QUIET = "không(?: cần| muốn| phải)?\\s+(?:gõ êm|gõ yên tĩnh|êm|silent|yên tĩnh)";
     private static final String OFFICE = "văn phòng";
+    private static final Pattern POPULAR = Pattern.compile("\\bpho\\s+bien\\b");
     private static final Pattern ACCENTS = Pattern.compile("[\\p{M}đ]");
     private static final Pattern QUIET_ORIGINAL = phrase(QUIET);
     private static final Pattern NO_QUIET_ORIGINAL = phrase(NO_QUIET);
@@ -28,6 +29,11 @@ record SearchCriteria(String text, String category, String layout, ChatPriceRang
         String category = RuleBasedChatbotService.catalogCategory(text, layout);
         return new SearchCriteria(text, category, layout, ChatPriceRange.parse(text),
             RuleBasedChatbotService.catalogTerm(text, category), detectPreference(question, text));
+    }
+
+    boolean isPopularKeyboardQuery() {
+        return "ban-phim-co".equals(category) && POPULAR.matcher(text).find()
+            && !RuleBasedChatbotService.isExplanation(text);
     }
 
     Preference preference() {

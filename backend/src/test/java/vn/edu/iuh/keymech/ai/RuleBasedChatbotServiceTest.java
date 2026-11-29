@@ -54,6 +54,31 @@ class RuleBasedChatbotServiceTest {
         assertEquals("/products/5", response.products().getFirst().url());
     }
 
+    @ParameterizedTest
+    @CsvSource({
+        "bàn phím cơ phổ biến trên web,,",
+        "Bàn phím cơ 75% phổ biến dưới 2 triệu,75%,2000000"
+    })
+    void reply_popularKeyboardUsesStoreCatalogInBothModes(String question, String layout, BigDecimal budget) {
+        var product = new Product();
+        product.setId(5L);
+        product.setName("Bàn phím 75%");
+        product.setPrice(BigDecimal.valueOf(1_800_000));
+        product.setStockQuantity(2);
+        when(products.recommend(eq(layout), eq(null), eq(budget), eq(null), eq("ban-phim-co"), any(Pageable.class)))
+            .thenReturn(new PageImpl<>(List.of(product)));
+
+        var executor = mock(ExecutorService.class);
+        var ai = new AiChatbotService(chatbot, products, catalog, null, null, null, executor, 8);
+        var response = chatbot.reply(question);
+
+        assertEquals("recommend", response.intent());
+        assertTrue(response.answer().contains("đang có hàng trên KeyMech"));
+        assertEquals(List.of(ChatProductResponse.from(product)), response.products());
+        assertEquals(response, ai.reply(question));
+        verifyNoInteractions(executor);
+    }
+
     @Test
     @DisplayName("TC-BOT-15: câu hỏi ngoài phạm vi không truy vấn sản phẩm")
     void reply_weatherQuestion_returnsOutOfScope() {

@@ -124,7 +124,8 @@ public class RuleBasedChatbotService implements ChatbotService {
 
     ChatResponse catalogResults(List<ChatProductResponse> matches, SearchCriteria criteria) {
         String intent = matches.isEmpty() ? "noResults" : "recommend";
-        return new ChatResponse(intents.get(intent) + "\n" + criteria.filterSummary(), matches, SUGGESTIONS,
+        String answerKey = !matches.isEmpty() && criteria.isPopularKeyboardQuery() ? "popularKeyboard" : intent;
+        return new ChatResponse(intents.get(answerKey) + "\n" + criteria.filterSummary(), matches, SUGGESTIONS,
             "rule", null, intent);
     }
 

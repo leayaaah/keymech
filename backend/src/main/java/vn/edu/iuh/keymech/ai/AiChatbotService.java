@@ -116,6 +116,7 @@ public class AiChatbotService implements ChatbotService {
         }
         ChatResponse advice = rule.componentAdvice(criteria, context);
         if (advice != null) return advice;
+        if (criteria.isPopularKeyboardQuery()) return rule.reply(criteria, context);
 
         var attempt = providerCircuit.acquire();
         if (attempt == null) {
