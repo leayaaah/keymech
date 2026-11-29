@@ -24,6 +24,7 @@ import vn.edu.iuh.keymech.dto.ChatResponse;
 import vn.edu.iuh.keymech.exception.GlobalExceptionHandler;
 import vn.edu.iuh.keymech.exception.RateLimitedException;
 import vn.edu.iuh.keymech.service.ChatRateLimiter;
+import tools.jackson.databind.ObjectMapper;
 
 class ChatControllerTest {
 
@@ -79,10 +80,31 @@ class ChatControllerTest {
     @DisplayName("TC-BOT-13: vượt giới hạn trả 429")
     void ask_rateLimited_returns429() throws Exception {
         org.mockito.Mockito.doThrow(new RateLimitedException()).when(limiter)
-            .checkAndRecord(org.mockito.ArgumentMatchers.any());
+            .checkAndRecord(any(), anyString());
         mvc.perform(post("/api/chat").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"message\":\"Phím cơ\"}"))
             .andExpect(status().isTooManyRequests())
             .andExpect(jsonPath("$.error").value("RATE_LIMITED"));
+    }
+
+    @Test
+    void feedback_keepsFirstVoteAndRejectsOtherSession() throws Exception {
+        var session = new MockHttpSession();
+        when(chatbot.reply("Phím 75%", null))
+            .thenReturn(new ChatResponse("Gợi ý", List.of(), List.of(), "rule"));
+        var asked = mvc.perform(post("/api/chat").session(session).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"message\":\"Phím 75%\"}")).andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString();
+        String id = new ObjectMapper().readTree(asked).path("answerId").asString();
+        String vote = "{\"answerId\":\"" + id + "\",\"correct\":false}";
+        mvc.perform(post("/api/chat/feedback").session(new MockHttpSession()).contentType(MediaType.APPLICATION_JSON)
+            .content(vote)).andExpect(status().isNotFound());
+        mvc.perform(post("/api/chat/feedback").session(session).contentType(MediaType.APPLICATION_JSON)
+            .content(vote)).andExpect(status().isNoContent());
+        mvc.perform(post("/api/chat/feedback").session(session).contentType(MediaType.APPLICATION_JSON)
+            .content(vote.replace("false", "true"))).andExpect(status().isNoContent());
+        mvc.perform(get("/api/chat/history").session(session))
+            .andExpect(jsonPath("$[1].answerId").value(id))
+            .andExpect(jsonPath("$[1].correct").value(false));
     }
 }

@@ -30,7 +30,9 @@ import vn.edu.iuh.keymech.repository.ChatProductRepository;
 class RuleBasedChatbotServiceTest {
 
     private final ChatProductRepository products = mock(ChatProductRepository.class);
-    private final RuleBasedChatbotService chatbot = new RuleBasedChatbotService(products, new ObjectMapper());
+    private final ObjectMapper mapper = new ObjectMapper();
+    private final ChatCatalog catalog = new ChatCatalog(products, mapper);
+    private final RuleBasedChatbotService chatbot = new RuleBasedChatbotService(products, mapper, catalog);
 
     @Test
     @DisplayName("TC-BOT-08: phím 75% dưới 2 triệu chỉ lấy sản phẩm phù hợp từ CSDL")
@@ -40,12 +42,12 @@ class RuleBasedChatbotServiceTest {
         product.setName("Bàn phím 75%");
         product.setPrice(BigDecimal.valueOf(1_800_000));
         product.setStockQuantity(2);
-        when(products.recommend(eq("75%"), eq(BigDecimal.valueOf(2_000_000)), eq(null), eq("ban-phim-co"), any(Pageable.class)))
+        when(products.recommend(eq("75%"), eq(null), eq(BigDecimal.valueOf(2_000_000)), eq(null), eq("ban-phim-co"), any(Pageable.class)))
             .thenReturn(new PageImpl<>(List.of(product)));
 
         var response = chatbot.reply("Phím 75% dưới 2 triệu");
 
-        verify(products).recommend(eq("75%"), eq(BigDecimal.valueOf(2_000_000)), eq(null), eq("ban-phim-co"), any(Pageable.class));
+        verify(products).recommend(eq("75%"), eq(null), eq(BigDecimal.valueOf(2_000_000)), eq(null), eq("ban-phim-co"), any(Pageable.class));
         assertEquals("rule", response.mode());
         assertEquals(1, response.products().size());
         assertEquals(BigDecimal.valueOf(1_800_000), response.products().getFirst().price());
@@ -57,7 +59,7 @@ class RuleBasedChatbotServiceTest {
     void reply_weatherQuestion_returnsOutOfScope() {
         var response = chatbot.reply("Hôm nay có mưa không?");
         assertTrue(response.answer().contains("chỉ tư vấn bàn phím"));
-        verify(products, never()).recommend(any(), any(), any(), any(), any());
+        verify(products, never()).recommend(any(), any(), any(), any(), any(), any());
     }
 
     @ParameterizedTest
@@ -71,6 +73,9 @@ class RuleBasedChatbotServiceTest {
         "Red switch khác Blue switch?, Red thường là linear",
         "Linear với tactile khác nhau sao, Brown thường là tactile",
         "So sánh switch Red và Blue, Red thường êm hơn Blue",
+        "Switch quang cơ và cơ học khác chỗ nào, cảm biến ánh sáng",
+        "Quang cơ khác cơ học?, tiếp điểm kim loại",
+        "Optical hoạt động thế nào?, PCB hỗ trợ đúng chuẩn",
         "Keycap là gì?, stem",
         "Switch này lắp được vào bàn phím của mình không?, model và phiên bản bàn phím hoặc PCB",
         "Bộ keycap này có vừa layout 75% không?, kiểu stem của switch và bố trí phím thực tế",
@@ -78,23 +83,56 @@ class RuleBasedChatbotServiceTest {
     })
     void reply_componentFaq_matchesInBothModes(String question, String expected) {
         var executor = mock(ExecutorService.class);
-        var ai = new AiChatbotService(chatbot, products, null, null, executor, 8);
+        var ai = new AiChatbotService(chatbot, products, catalog, null, null, null, executor, 8);
 
         var ruleResponse = chatbot.reply(question);
         assertTrue(ruleResponse.answer().contains(expected), ruleResponse.answer());
         assertEquals("rule", ruleResponse.mode());
         assertTrue(ruleResponse.products().isEmpty());
         assertEquals(ruleResponse, ai.reply(question));
-        verifyNoInteractions(products, executor);
+        verify(products, never()).findPublicProductsByIds(any());
+        verify(products, never()).recommend(any(), any(), any(), any(), any(), any());
+        verifyNoInteractions(executor);
     }
 
     @Test
     void reply_unrecognizedExplanation_asksForDetailsWithoutCatalogSearch() {
-        var response = chatbot.reply("Switch quang là gì?");
+        var response = chatbot.reply("Layout 75% là gì?");
 
         assertEquals("clarify", response.intent());
         assertTrue(response.products().isEmpty());
         verifyNoInteractions(products);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "MX, 5, Có thể lắp theo thông số shop",
+        "Optical, 5, Không tương thích",
+        "MX, 3, Không tương thích",
+        "MX, 0, Chưa đủ dữ liệu"
+    })
+    void namedCompatibility_requiresEvidenceForEachSwitchSpec(String family, int pins, String expected) {
+        var board = part(10, "kit-ban-phim", "Kit KM75 Barebone 75%", 1_000_000, 2, "75%", null,
+            "{\"switchFamily\":\"MX\",\"supportedPins\":[5],\"stem\":\"MX\",\"hotSwap\":true}");
+        var switches = part(11, "switch", "Cherry MX Red (gói 35)", 190_000, 4, null, "Linear",
+            "{\"switchFamily\":\"" + family + "\",\"pinCount\":" + pins + ",\"stem\":\"MX\"}");
+        var boardName = mock(ChatProductRepository.CatalogName.class);
+        when(boardName.getId()).thenReturn(board.getId());
+        when(boardName.getName()).thenReturn(board.getName());
+        var switchName = mock(ChatProductRepository.CatalogName.class);
+        when(switchName.getId()).thenReturn(switches.getId());
+        when(switchName.getName()).thenReturn(switches.getName());
+        when(products.findPublicCatalogNames()).thenReturn(List.of(boardName, switchName));
+        when(products.findPublicProductsByIds(any())).thenReturn(List.of(board, switches));
+
+        var response = chatbot.reply("Cherry MX Red lắp được vào KM75 không?");
+
+        assertEquals("catalogCompatibility", response.intent());
+        assertTrue(response.answer().startsWith(expected), response.answer());
+        assertTrue(response.products().isEmpty());
+        var hotSwap = chatbot.reply("Cherry MX Red với KM75 có hot-swap không?");
+        assertEquals("catalogCompatibility", hotSwap.intent());
+        assertTrue(hotSwap.answer().startsWith(expected), hotSwap.answer());
     }
 
     @Test
@@ -105,7 +143,7 @@ class RuleBasedChatbotServiceTest {
         product.setSwitchType("Linear");
         product.setPrice(BigDecimal.valueOf(120_000));
         product.setStockQuantity(10);
-        when(products.recommend(eq(null), eq(null), eq("linear"), eq("switch"), any(Pageable.class)))
+        when(products.recommend(eq(null), eq(null), eq(null), eq("linear"), eq("switch"), any(Pageable.class)))
             .thenReturn(new PageImpl<>(List.of(product)));
 
         var response = chatbot.reply("Switch linear");
@@ -114,11 +152,52 @@ class RuleBasedChatbotServiceTest {
         assertEquals(List.of(6L), response.products().stream().map(ChatProductResponse::id).toList());
     }
 
+    @ParameterizedTest
+    @CsvSource({
+        "Switch ít ồn, 3 2",
+        "Switch không ồn, 3 2",
+        "Switch khong on, 3 2",
+        "Switch văn phòng, 3 2 1",
+        "Switch này không ổn, 1 2 3"
+    })
+    void reply_switchNoise_ranksInStockProductsInBothModes(String question, String expectedIds) {
+        var executor = mock(ExecutorService.class);
+        var ai = new AiChatbotService(chatbot, products, catalog, null, null, null, executor, 8);
+        when(products.recommend(eq(null), eq(null), eq(null), eq("switch"), eq("switch"), any(Pageable.class)))
+            .thenReturn(new PageImpl<>(List.of(
+                part(1, "switch", "Clicky", 30_000, 7, null, "Clicky", "{}"),
+                part(2, "switch", "Linear", 40_000, 8, null, "Linear", "{}"),
+                part(3, "switch", "Silent", 60_000, 3, null, "Linear", "{\"silent\":true}"),
+                part(4, "switch", "Silent hết hàng", 10_000, 0, null, "Linear", "{\"silent\":true}"))));
+
+        var response = chatbot.reply(question);
+        var ids = java.util.Arrays.stream(expectedIds.split(" ")).map(Long::valueOf).toList();
+        assertEquals(ids, response.products().stream().map(ChatProductResponse::id).toList());
+        assertTrue(response.answer().contains("còn hàng"));
+        if (ids.getFirst() == 3L) {
+            assertEquals(response, ai.reply(question));
+            verifyNoInteractions(executor);
+        }
+    }
+
+    @Test
+    void reply_quietWithoutConfirmedSilent_saysSoAndExcludesClicky() {
+        when(products.recommend(eq(null), eq(null), eq(null), eq("switch"), eq("switch"), any(Pageable.class)))
+            .thenReturn(new PageImpl<>(List.of(
+                part(1, "switch", "Clicky", 5_000, 2, null, "Clicky", "{}"),
+                part(2, "switch", "Silent chưa xác nhận", 8_000, 2, null, "Tactile", "{}"))));
+
+        var response = chatbot.reply("Switch gõ êm");
+
+        assertEquals(List.of(2L), response.products().stream().map(ChatProductResponse::id).toList());
+        assertTrue(response.answer().contains("chưa có switch silent được xác nhận còn hàng"));
+    }
+
     @Test
     @DisplayName("Tư vấn Custom 75% dưới 2 triệu từ danh mục đang bán")
     void reply_quietCustomBuild_suggestsComponentsInBothModes() {
         var executor = mock(ExecutorService.class);
-        var ai = new AiChatbotService(chatbot, products, null, null, executor, 8);
+        var ai = new AiChatbotService(chatbot, products, catalog, null, null, null, executor, 8);
         String question = "mình muốn custom phím cơ dưới 2tr layout 75% gõ êm chút";
         String board = """
             {"keys":84,"includes":"Case, PCB, Plate","platform":"Test75","switchFamily":"MX",
@@ -127,7 +206,7 @@ class RuleBasedChatbotServiceTest {
         String silent = """
             {"pack":35,"pinCount":5,"switchFamily":"MX","silent":true}
             """;
-        when(products.findPublicProducts()).thenReturn(List.of(
+        when(products.findCustomCandidates("75%")).thenReturn(List.of(
             part(1, "kit-ban-phim", "Kit 75 mẫu", 850_000, 10, "75%", null, board),
             part(2, "dung-cu-phu-kien", "PCB rời trùng kit", 200_000, 5, "75%", null,
                 "{\"componentType\":\"pcb\",\"platform\":\"Test75\"}"),
@@ -141,7 +220,9 @@ class RuleBasedChatbotServiceTest {
             part(8, "keycap", "Bộ keycap ISO", 180_000, 8, "75%", null, "{\"physicalLayout\":\"ISO\"}"),
             part(9, "kit-ban-phim", "Kit layout khác", 500_000, 5, "65%", null, board),
             part(10, "switch", "Silent không tương thích", 100_000, 9, null, "Linear",
-                "{\"pack\":35,\"switchFamily\":\"Optical\",\"silent\":true}")
+                "{\"pack\":35,\"switchFamily\":\"Optical\",\"silent\":true}"),
+            part(11, "switch", "Silent chưa xác nhận", 99_000, 8, null, "Linear",
+                "{\"pack\":35,\"switchFamily\":\"MX\",\"pinCount\":5}")
         ));
 
         var response = chatbot.reply(question);
@@ -158,7 +239,7 @@ class RuleBasedChatbotServiceTest {
 
     @Test
     void reply_customBuildWhenCatalogLacksParts_reportsGaps() {
-        when(products.findPublicProducts()).thenReturn(List.of(
+        when(products.findCustomCandidates("TKL")).thenReturn(List.of(
             part(1, "kit-ban-phim", "Kit quá ngân sách", 3_600_000, 7, "TKL", null, null),
             part(2, "switch", "Switch linear mẫu", 250_000, 7, null, "Linear", "{\"pack\":35}"),
             part(3, "keycap", "Keycap Artisan ESC", 175_000, 10, null, null, "{}")));
@@ -174,7 +255,7 @@ class RuleBasedChatbotServiceTest {
 
     @Test
     void reply_customNamedSwitchNeverSubstitutesAnotherColor() {
-        when(products.findPublicProducts()).thenReturn(List.of(
+        when(products.findCustomCandidates("75%")).thenReturn(List.of(
             part(1, "kit-ban-phim", "Kit 75 mẫu", 900_000, 2, "75%", null,
                 "{\"keys\":84,\"includes\":\"PCB, Stabilizer\"}"),
             part(2, "switch", "Cherry MX Red", 240_000, 2, null, "Linear", "{\"pack\":35}"),
@@ -216,12 +297,12 @@ class RuleBasedChatbotServiceTest {
 
     @Test
     void reply_purchaseQuestionWithPins_stillLooksUpProducts() {
-        when(products.recommend(eq(null), eq(BigDecimal.valueOf(500_000)), eq("switch"), eq("switch"), any(Pageable.class)))
+        when(products.recommend(eq(null), eq(null), eq(BigDecimal.valueOf(500_000)), eq("switch"), eq("switch"), any(Pageable.class)))
             .thenReturn(Page.empty());
 
         chatbot.reply("Mua switch 5 chân dưới 500 nghìn");
 
-        verify(products).recommend(eq(null), eq(BigDecimal.valueOf(500_000)), eq("switch"), eq("switch"), any(Pageable.class));
+        verify(products).recommend(eq(null), eq(null), eq(BigDecimal.valueOf(500_000)), eq("switch"), eq("switch"), any(Pageable.class));
     }
 
     @ParameterizedTest
@@ -230,12 +311,29 @@ class RuleBasedChatbotServiceTest {
         "Phím 100% dưới 2tr"
     })
     void reply_fullsizeAliasesAndBudget_useCatalogLayout(String question) {
-        when(products.recommend(eq("Fullsize"), eq(BigDecimal.valueOf(2_000_000)),
+        when(products.recommend(eq("Fullsize"), eq(null), eq(BigDecimal.valueOf(2_000_000)),
             eq(null), eq("ban-phim-co"), any(Pageable.class))).thenReturn(Page.empty());
 
         chatbot.reply(question);
 
-        verify(products).recommend(eq("Fullsize"), eq(BigDecimal.valueOf(2_000_000)),
+        verify(products).recommend(eq("Fullsize"), eq(null), eq(BigDecimal.valueOf(2_000_000)),
             eq(null), eq("ban-phim-co"), any(Pageable.class));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "Phím 80% dưới 2tr5, TKL, , 2500000",
+        "Phím 96% dưới 2 triệu rưỡi, 96%, , 2500000",
+        "Phím 96% dưới 2 củ, 96%, , 2000000",
+        "Phím 80% trên 3 triệu, TKL, 3000001, ",
+        "Phím 96% từ 2 triệu, 96%, 2000000, ",
+        "Phím 96% từ 2 đến 3 triệu, 96%, 2000000, 3000000"
+    })
+    void reply_layoutAndPriceRange_usesBothBounds(String question, String layout, BigDecimal minimum, BigDecimal maximum) {
+        when(products.recommend(eq(layout), eq(minimum), eq(maximum), eq(null), eq("ban-phim-co"), any(Pageable.class)))
+            .thenReturn(Page.empty());
+
+        assertEquals("noResults", chatbot.reply(question).intent());
+        verify(products).recommend(eq(layout), eq(minimum), eq(maximum), eq(null), eq("ban-phim-co"), any(Pageable.class));
     }
 }

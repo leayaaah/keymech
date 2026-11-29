@@ -59,7 +59,7 @@ class ChatbotAiConfig {
                                 @Value("${spring.ai.google.genai.chat.model}") String model,
                                 @Value("${spring.ai.google.genai.chat.temperature}") double temperature) {
         var options = GoogleGenAiChatOptions.builder().model(model).temperature(temperature)
-            .useCachedContent(false).maxOutputTokens(320).responseMimeType("application/json");
+            .useCachedContent(false).maxOutputTokens(640).responseMimeType("application/json");
         if (model.startsWith("gemini-3") && model.contains("-flash")) {
             options.thinkingLevel(GoogleGenAiThinkingLevel.MINIMAL);
         }
@@ -67,14 +67,19 @@ class ChatbotAiConfig {
             .options(options.build()).retryTemplate(noRetry()).build());
     }
 
-    @Bean
-    VectorStore chatbotVectorStore(JdbcTemplate jdbc, Client geminiClient,
+    @Bean(defaultCandidate = false)
+    ChatQueryEmbeddings chatbotEmbeddings(Client geminiClient,
                                    @Value("${spring.ai.google.genai.embedding.text.model}") String model,
                                    @Value("${spring.ai.google.genai.embedding.text.dimensions}") int dimensions) {
         var connection = GoogleGenAiEmbeddingConnectionDetails.builder().genAiClient(geminiClient).build();
         var options = GoogleGenAiTextEmbeddingOptions.builder().model(model).dimensions(dimensions).build();
-        var embedding = new GoogleGenAiTextEmbeddingModel(connection, options, noRetry());
-        return MariaDBVectorStore.builder(jdbc, embedding).dimensions(dimensions)
+        return new ChatQueryEmbeddings(new GoogleGenAiTextEmbeddingModel(connection, options, noRetry()));
+    }
+
+    @Bean
+    VectorStore chatbotVectorStore(JdbcTemplate jdbc, @Qualifier("chatbotEmbeddings") ChatQueryEmbeddings embeddings,
+                                   @Value("${spring.ai.google.genai.embedding.text.dimensions}") int dimensions) {
+        return MariaDBVectorStore.builder(jdbc, embeddings).dimensions(dimensions)
             .distanceType(MariaDBVectorStore.MariaDBDistanceType.COSINE).initializeSchema(false).build();
     }
 
@@ -96,10 +101,11 @@ class ChatbotAiConfig {
     @Bean
     @Primary
     AiChatbotService aiChatbotService(RuleBasedChatbotService rule, ChatProductRepository products,
-                                      VectorStore store, ChatClient chatClient,
+                                      ChatCatalog catalog, VectorStore store, ChatClient chatClient,
+                                      @Qualifier("chatbotEmbeddings") ChatQueryEmbeddings embeddings,
                                       @Qualifier("chatbotAiExecutor") ExecutorService executor,
                                       @Value("${app.chatbot.timeout-seconds}") int timeoutSeconds) {
-        return new AiChatbotService(rule, products, store, chatClient, executor, timeoutSeconds);
+        return new AiChatbotService(rule, products, catalog, store, chatClient, embeddings, executor, timeoutSeconds);
     }
 
     @Bean

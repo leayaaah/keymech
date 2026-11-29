@@ -14,9 +14,15 @@ import vn.edu.iuh.keymech.model.Product;
 /** Truy vấn riêng của Chatbot; không sửa ProductRepository do module Catalog sở hữu. */
 public interface ChatProductRepository extends Repository<Product, Long> {
 
-    String PUBLIC_PRODUCTS = "SELECT p FROM Product p JOIN FETCH p.category c "
-        + "WHERE p.status = vn.edu.iuh.keymech.model.enums.VisibilityStatus.ACTIVE "
+    String PUBLIC_STATUS = "WHERE p.status = vn.edu.iuh.keymech.model.enums.VisibilityStatus.ACTIVE "
         + "AND c.status = vn.edu.iuh.keymech.model.enums.VisibilityStatus.ACTIVE";
+    String PUBLIC_PRODUCTS = "SELECT p FROM Product p JOIN FETCH p.category c " + PUBLIC_STATUS;
+    String LAYOUT_FILTER = " AND (:layout IS NULL OR lower(p.layout) = lower(:layout)"
+        + " OR (:layout = 'TKL' AND p.layout = '80%'))";
+    String CATALOG_FILTER = " AND p.stockQuantity > 0" + LAYOUT_FILTER
+        + " AND (:minPrice IS NULL OR p.price >= :minPrice)"
+        + " AND (:maxPrice IS NULL OR p.price <= :maxPrice)"
+        + " AND ((:category IS NULL AND c.slug <> 'dung-cu-phu-kien') OR c.slug = :category)";
 
     @Query(PUBLIC_PRODUCTS)
     List<Product> findPublicProducts();
@@ -27,17 +33,32 @@ public interface ChatProductRepository extends Repository<Product, Long> {
     @Query(PUBLIC_PRODUCTS + " AND p.id IN :ids")
     List<Product> findPublicProductsByIds(@Param("ids") Collection<Long> ids);
 
-    @Query("SELECT p FROM Product p WHERE p.status = vn.edu.iuh.keymech.model.enums.VisibilityStatus.ACTIVE " +
-           "AND p.category.status = vn.edu.iuh.keymech.model.enums.VisibilityStatus.ACTIVE " +
-           "AND (:layout IS NULL OR lower(p.layout) = lower(:layout)) " +
-           "AND (:maxPrice IS NULL OR p.price <= :maxPrice) " +
-           "AND ((:category IS NULL AND p.category.slug <> 'dung-cu-phu-kien') OR p.category.slug = :category) " +
-           "AND (:term IS NULL OR lower(p.name) LIKE lower(concat('%', :term, '%')) " +
+    @Query("SELECT p.id AS id, p.name AS name, p.brand AS brand FROM Product p JOIN p.category c " + PUBLIC_STATUS)
+    List<CatalogName> findPublicCatalogNames();
+
+    @Query("SELECT p.id FROM Product p JOIN p.category c " + PUBLIC_STATUS + CATALOG_FILTER)
+    List<Long> findAvailableCatalogIds(@Param("layout") String layout, @Param("minPrice") BigDecimal minPrice,
+                                       @Param("maxPrice") BigDecimal maxPrice, @Param("category") String category);
+
+    @Query(PUBLIC_PRODUCTS + " AND p.stockQuantity > 0 AND (c.slug = 'switch'"
+        + " OR (c.slug IN ('keycap', 'dung-cu-phu-kien') AND p.layout IS NULL)"
+        + " OR (c.slug IN ('keycap', 'dung-cu-phu-kien', 'kit-ban-phim', 'ban-phim-co')" + LAYOUT_FILTER + "))")
+    List<Product> findCustomCandidates(@Param("layout") String layout);
+
+    @Query("SELECT p FROM Product p JOIN p.category c " + PUBLIC_STATUS + CATALOG_FILTER
+        + " AND (:term IS NULL OR lower(p.name) LIKE lower(concat('%', :term, '%')) " +
            "OR lower(p.brand) LIKE lower(concat('%', :term, '%')) " +
            "OR lower(p.switchType) LIKE lower(concat('%', :term, '%')) " +
            "OR lower(p.description) LIKE lower(concat('%', :term, '%')) " +
            "OR lower(p.specs) LIKE lower(concat('%', :term, '%')))")
     Page<Product> recommend(@Param("layout") String layout,
+                            @Param("minPrice") BigDecimal minPrice,
                             @Param("maxPrice") BigDecimal maxPrice,
                             @Param("term") String term, @Param("category") String category, Pageable pageable);
+
+    interface CatalogName {
+        Long getId();
+        String getName();
+        String getBrand();
+    }
 }

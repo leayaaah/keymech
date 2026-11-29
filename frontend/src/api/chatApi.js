@@ -10,6 +10,9 @@ export const chatApi = {
   getHistory() {
     return axiosClient.get('/chat/history');
   },
+  sendFeedback(answerId, correct) {
+    return axiosClient.post('/chat/feedback', { answerId, correct });
+  },
 };
 
 export default chatApi;

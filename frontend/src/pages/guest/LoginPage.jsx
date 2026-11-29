@@ -75,10 +75,10 @@ export function LoginPage() {
         redirect === '/checkout' ||
         /^\/customer\/orders(?:\/\d+(?:\/success)?)?$/.test(redirect ?? '');
       const from =
-        location.state?.from?.pathname ||
+        location.state?.from ||
         (loggedUser.role === 'CUSTOMER' && isOrderPath ? redirect : null);
 
-      if (from && from !== '/login') {
+      if (from && from !== '/login' && from.pathname !== '/login') {
         navigate(from, { replace: true });
       } else if (loggedUser.role === 'ADMIN') {
         navigate('/admin', { replace: true });

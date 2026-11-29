@@ -68,12 +68,16 @@ Staff và Admin đặt số lượng qua `PATCH /api/staff/products/{id}/stock` 
 - `POST /api/admin/chatbot/reindex` dựng lại chỉ mục sản phẩm công khai và tài liệu kiến thức sau khi nhập dữ liệu bằng SQL, đổi model embedding hoặc cập nhật danh mục trong chế độ `rule`. Gửi cookie phiên Admin, không cần body. Phản hồi `200` có dạng `{"indexedDocuments":35}`. Guest nhận `401`, Customer và Staff nhận `403`. Nếu có lượt cập nhật đang chạy, endpoint trả `409 CHATBOT_INDEX_BUSY`. Khi AI tắt, thiếu khóa hoặc không dựng được chỉ mục, endpoint trả `503` với `CHATBOT_AI_DISABLED` hoặc `CHATBOT_INDEX_FAILED`.
 - Gemini tạo lời tư vấn chung từ từ vựng đã lọc và tài liệu kiến thức. Tìm kiếm vector sản phẩm dùng từ khóa công khai, lọc theo danh mục, layout và giá. Backend kiểm tra lại giá và tồn kho trong MariaDB trước khi trả thẻ. Nội dung gốc và lịch sử không được đưa vào yêu cầu Gemini.
 - FAQ về mạch hàn, hot-swap, chân switch, các loại switch và keycap trả lời trực tiếp ở cả hai chế độ. Sau khi cập nhật `chatbot/knowledge/keymech.md`, hãy khởi động backend với bản mới và gọi reindex bằng phiên Admin nếu chỉ mục AI đã tồn tại.
-- Khi chẩn đoán đường lùi, xem trường `mode` của phản hồi và đặt `LOGGING_LEVEL_VN_EDU_IUH_KEYMECH_AI=DEBUG` cho backend.
+- Khi chẩn đoán đường lùi, xem trường `mode` của phản hồi và đặt `LOGGING_LEVEL_VN_EDU_IUH_KEYMECH_AI=DEBUG` cho backend. DEBUG ghi điểm similarity của các kết quả vector trả về. Chatbot dùng ngưỡng 0,65 cho sản phẩm và 0,60 cho kiến thức.
 - `POST /api/chat` nhận `{"message":"…","context":{…}}`. `context` là tùy chọn. Widget gửi lại `context` mà API trả ở lượt trước để cập nhật Custom. Context gồm `layout`, `budget` (VND), `quiet` và `switchName`. Phản hồi `context: null` kết thúc ngữ cảnh Custom.
 - Custom giữ đúng tên switch, tính tổng theo số gói cần mua và nêu rõ dữ liệu tương thích còn thiếu. Khi tổng tạm tính vượt ngân sách, chatbot báo chênh lệch và gợi ý các bàn phím lắp sẵn cùng layout nếu có hàng phù hợp. `intent` có thể là `custom`, `customBuild`, `customAlternatives` hoặc `clarify`.
 - Nút “Thêm tất cả vào giỏ hàng” thêm các món còn hàng theo `products[].quantity` trong kết quả chat. Nếu một món bị từ chối vì tồn kho thay đổi, có thể thử lại các món chưa thêm.
 - Để chạy `ChatbotRagIntegrationTests`, đặt `RAG_TEST_DB_URL`, `RAG_TEST_DB_USERNAME` và `RAG_TEST_DB_PASSWORD` trỏ tới MariaDB thử nghiệm riêng đã nạp `01-schema.sql` và `02-data.sql`. Test chạy chuỗi tư vấn Custom, ghi sản phẩm và dựng lại `vector_store` bằng Gemini giả lập trên máy.
 - Chạy `postman collection run docs/chatbot.postman_collection.json` từ thư mục gốc để kiểm tra lời chào và quyền Guest trên backend đang chạy ở cổng 8080.
+
+- Chatbot đối chiếu tên sản phẩm và specs của shop để trả lời về tương thích switch, keycap hoặc stabilizer với bàn phím, kit hoặc PCB. Nút **Gửi yêu cầu Custom** mở bản nháp. Form kiểm tra lại lựa chọn theo danh mục trước khi khách gửi.
+- `POST /api/chat/feedback` nhận `{"answerId":"…","correct":true}` và trả `204` cho câu trả lời thuộc phiên hiện tại. Mỗi câu nhận một phản hồi. Log chỉ ghi mã câu trả lời, chế độ, intent và kết quả đánh giá.
+- Giới hạn mặc định là 10 câu/phút mỗi phiên, 40 câu/phút mỗi IP kết nối và 200 câu/giờ toàn ứng dụng. Khi chạy sau reverse proxy, hạn mức IP dùng địa chỉ mà servlet nhận được. Sau ba lỗi Gemini liên tiếp, chatbot dùng rule trong 30 giây rồi thử lại với một lượt AI.
 
 ## Custom từ danh mục
 
