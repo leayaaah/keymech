@@ -6,6 +6,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -40,6 +41,7 @@ public class CustomRequestService {
     private final CustomRequestHistoryRepository history;
     private final UserRepository users;
     private final CustomCatalogService catalog;
+    private final ApplicationEventPublisher events;
 
     @Transactional
     public CustomRequestResponse create(long actorId, CustomRequestInput input) {
@@ -134,6 +136,9 @@ public class CustomRequestService {
         }
         request.setStatus(next);
         record(request, current, note, actorId);
+        String staffNote = request.getUser().getId().equals(actorId) ? null : note;
+        events.publishEvent(new EmailService.CustomStatusNotice(
+            request.getUser().getEmail(), request.getRequestCode(), next, staffNote));
     }
 
     private void record(CustomRequest request, CustomStatus previous, String note, long actorId) {
