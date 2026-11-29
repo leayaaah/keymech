@@ -1,0 +1,118 @@
+{
+  "info": {
+    "name": "KeyMech Admin revenue report",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://127.0.0.1:8080"
+    },
+    {
+      "key": "adminEmail",
+      "value": ""
+    },
+    {
+      "key": "adminPassword",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "Guest cannot read revenue report",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/admin/reports/revenue"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Guest receives 401', () => pm.response.to.have.status(401))"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Sign in as ADMIN",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"email\": \"{{adminEmail}}\", \"password\": \"{{adminPassword}}\"}"
+        },
+        "url": "{{baseUrl}}/api/auth/login"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('ADMIN login succeeds', () => pm.response.to.have.status(200))"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Read revenue for TODAY",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/admin/reports/revenue?period=TODAY"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('ADMIN receives 200', () => pm.response.to.have.status(200))",
+              "pm.test('Period contains dated totals and category rows', () => {",
+              "  const data = pm.response.json()",
+              "  pm.expect(data.daily[0].date).to.eql(data.startDate)",
+              "  pm.expect(data.daily[data.daily.length - 1].date).to.eql(data.endDate)",
+              "  pm.expect(data.daily.every(row => typeof row.revenue === 'number' && Number.isInteger(row.orderCount))).to.eql(true)",
+              "  pm.expect(data.categories.every(row => typeof row.categoryName === 'string' && typeof row.revenue === 'number')).to.eql(true)",
+              "  pm.expect(data.daily).to.have.lengthOf(1)",
+              "})"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Read revenue for MONTH",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/admin/reports/revenue?period=MONTH"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('ADMIN receives 200', () => pm.response.to.have.status(200))",
+              "pm.test('Period contains dated totals and category rows', () => {",
+              "  const data = pm.response.json()",
+              "  pm.expect(data.daily[0].date).to.eql(data.startDate)",
+              "  pm.expect(data.daily[data.daily.length - 1].date).to.eql(data.endDate)",
+              "  pm.expect(data.daily.every(row => typeof row.revenue === 'number' && Number.isInteger(row.orderCount))).to.eql(true)",
+              "  pm.expect(data.categories.every(row => typeof row.categoryName === 'string' && typeof row.revenue === 'number')).to.eql(true)",
+              "})"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

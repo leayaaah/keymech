@@ -7,6 +7,7 @@ import formatVND from '../../utils/formatVND';
 import { customStatusLabels } from '../../utils/orderLabels';
 import '../../styles/portal.css';
 import '../../styles/admin-reports.css';
+import AdminRevenueCharts from './AdminRevenueCharts';
 
 const CUSTOM_TONE = {
   PENDING: 'warning',
@@ -187,6 +188,8 @@ export function AdminReportsPage() {
               <span className="km-stat-sub">Tổng tài khoản hệ thống: {stats.totalUsers}</span>
             </article>
           </div>
+
+          <AdminRevenueCharts key={period} period={isToday ? 'TODAY' : 'MONTH'} />
 
           <div className="km-dashboard-split">
             <section className="km-panel" aria-labelledby="report-custom-chart">
