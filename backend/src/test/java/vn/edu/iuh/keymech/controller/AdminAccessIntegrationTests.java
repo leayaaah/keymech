@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -33,6 +34,24 @@ class AdminAccessIntegrationTests {
     @BeforeEach
     void setUp() {
         mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
+    }
+
+    @Test
+    @DisplayName("TC-REPORT-ACCESS-01: chỉ ADMIN xem biểu đồ doanh thu")
+    void onlyAdminCanReadRevenueReport() throws Exception {
+        String endpoint = "/api/admin/reports/revenue";
+        mvc.perform(get(endpoint)).andExpect(status().isUnauthorized());
+        for (String role : new String[]{"STAFF", "CUSTOMER"}) {
+            mvc.perform(get(endpoint).with(user("report-reader").roles(role)))
+                    .andExpect(status().isForbidden());
+        }
+        mvc.perform(get(endpoint).param("period", "TODAY").with(user("admin").roles("ADMIN")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.daily.length()").value(1))
+                .andExpect(jsonPath("$.daily[0].date").isString())
+                .andExpect(jsonPath("$.categories").isArray());
+        mvc.perform(get(endpoint).param("period", "WEEK").with(user("admin").roles("ADMIN")))
+                .andExpect(status().isBadRequest());
     }
 
     @Test

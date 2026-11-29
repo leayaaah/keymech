@@ -8,6 +8,10 @@ export const adminCategoryApi = {
     return axiosClient.get('/admin/dashboard');
   },
 
+  getRevenueReport(period) {
+    return axiosClient.get('/admin/reports/revenue', { params: { period } });
+  },
+
   list() {
     return axiosClient.get('/admin/categories');
   },
