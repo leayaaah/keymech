@@ -71,6 +71,9 @@ class RuleBasedChatbotServiceTest {
         "Red switch khác Blue switch?, Red thường là linear",
         "Linear với tactile khác nhau sao, Brown thường là tactile",
         "So sánh switch Red và Blue, Red thường êm hơn Blue",
+        "Switch quang cơ và cơ học khác chỗ nào, cảm biến ánh sáng",
+        "Quang cơ khác cơ học?, tiếp điểm kim loại",
+        "Optical hoạt động thế nào?, PCB hỗ trợ đúng chuẩn",
         "Keycap là gì?, stem",
         "Switch này lắp được vào bàn phím của mình không?, model và phiên bản bàn phím hoặc PCB",
         "Bộ keycap này có vừa layout 75% không?, kiểu stem của switch và bố trí phím thực tế",
@@ -90,7 +93,7 @@ class RuleBasedChatbotServiceTest {
 
     @Test
     void reply_unrecognizedExplanation_asksForDetailsWithoutCatalogSearch() {
-        var response = chatbot.reply("Switch quang là gì?");
+        var response = chatbot.reply("Layout 75% là gì?");
 
         assertEquals("clarify", response.intent());
         assertTrue(response.products().isEmpty());
@@ -141,7 +144,9 @@ class RuleBasedChatbotServiceTest {
             part(8, "keycap", "Bộ keycap ISO", 180_000, 8, "75%", null, "{\"physicalLayout\":\"ISO\"}"),
             part(9, "kit-ban-phim", "Kit layout khác", 500_000, 5, "65%", null, board),
             part(10, "switch", "Silent không tương thích", 100_000, 9, null, "Linear",
-                "{\"pack\":35,\"switchFamily\":\"Optical\",\"silent\":true}")
+                "{\"pack\":35,\"switchFamily\":\"Optical\",\"silent\":true}"),
+            part(11, "switch", "Silent chưa xác nhận", 99_000, 8, null, "Linear",
+                "{\"pack\":35,\"switchFamily\":\"MX\",\"pinCount\":5}")
         ));
 
         var response = chatbot.reply(question);

@@ -62,6 +62,7 @@ class ChatbotRagIntegrationTests {
     private static final String VALUES = "1," + String.join(",", Collections.nCopies(767, "0"));
     private static final String UNRELATED_VALUES = "0,1," + String.join(",", Collections.nCopies(766, "0"));
     private static final String BORDERLINE_VALUES = "0.62,0.78460181," + String.join(",", Collections.nCopies(766, "0"));
+    private static final String KNOWLEDGE_VALUES = "0.8,0,0.6," + String.join(",", Collections.nCopies(765, "0"));
     private static HttpServer gemini;
 
     @TestBean(name = "geminiClient", methodName = "fakeClient")
@@ -92,10 +93,13 @@ class ChatbotRagIntegrationTests {
         verifyCustomConversation(mvc);
 
         CHAT_BODY.set(null);
-        for (String message : List.of("Red switch khác blue switch chỗ nào", "Linear với tactile khác nhau sao")) {
+        for (String message : List.of("Red switch khác blue switch chỗ nào", "Linear với tactile khác nhau sao",
+                "Switch quang cơ và cơ học khác chỗ nào", "Bạn ơi giúp mình với nhé")) {
             var response = chat(mvc, message, null);
             assertThat(response.path("mode").asString()).isEqualTo("rule");
-            assertThat(response.path("intent").asString()).isEqualTo("switchTypeFaq");
+            String intent = message.startsWith("Bạn") ? "clarify"
+                : message.startsWith("Switch quang") ? "opticalSwitchFaq" : "switchTypeFaq";
+            assertThat(response.path("intent").asString()).isEqualTo(intent);
             assertThat(response.path("products").size()).isZero();
         }
         assertThat(CHAT_BODY.get()).isNull();
@@ -170,12 +174,12 @@ class ChatbotRagIntegrationTests {
 
         int documentCount = count("SELECT COUNT(*) FROM vector_store");
         assertThat(jdbc.update("UPDATE vector_store SET content = 'Kiến thức cũ' WHERE content LIKE ?",
-            "## Switch theo tên gọi và độ êm%")).isEqualTo(1);
+            "## Switch quang cơ (optical) và switch cơ học%")).isEqualTo(1);
         mvc.perform(post(REINDEX).with(user("admin").roles("ADMIN"))).andExpect(status().isOk())
             .andExpect(jsonPath("$.indexedDocuments").value(documentCount));
         assertThat(indexed(id)).isEqualTo(1);
         assertThat(count("SELECT COUNT(*) FROM vector_store WHERE JSON_VALUE(metadata, '$.type') = 'KNOWLEDGE' "
-            + "AND content LIKE ?", "## Switch theo tên gọi và độ êm%Red thường là linear%")).isEqualTo(1);
+            + "AND content LIKE ?", "## Switch quang cơ (optical) và switch cơ học%tia sáng hồng ngoại%")).isEqualTo(1);
 
         PROVIDER_ERROR.set(true);
         try {
@@ -209,7 +213,11 @@ class ChatbotRagIntegrationTests {
         assertThat(custom.path("intent").asString()).isEqualTo("custom");
         assertThat(custom.path("products").size()).isZero();
         assertThat(custom.path("answer").asString()).contains("layout", "switch", "ngân sách");
-        var build = chat(mvc, "Custom kit 75%, gõ êm, switch red", custom.path("context"));
+        var layout = chat(mvc, "Layout 75%", custom.path("context"));
+        assertThat(layout.path("context").path("layout").asString()).isEqualTo("75%");
+        var quiet = chat(mvc, "Gõ êm chút", layout.path("context"));
+        assertThat(quiet.path("context").path("quiet").asBoolean()).isTrue();
+        var build = chat(mvc, "Switch Red", quiet.path("context"));
         assertThat(build.path("context").path("switchName").asString()).isEqualTo("red");
         assertThat(build.path("answer").asString()).contains("Cherry MX Red", "Cần 3 gói", "silent", "Ngân sách")
             .doesNotContain("Gateron Yellow");
@@ -269,9 +277,10 @@ class ChatbotRagIntegrationTests {
                 var embeddings = new StringJoiner(",", "{\"embeddings\":[", "]}");
                 for (var item : JSON.readTree(request).path("requests")) {
                     String input = item.path("content").path("parts").path(0).path("text").asString();
-                    boolean unrelated = input.contains("\n") && !input.startsWith("## ") && !input.startsWith("RAG Keychron");
-                    String embedding = input.startsWith("RAG Borderline") ? BORDERLINE_VALUES
-                        : unrelated ? UNRELATED_VALUES : VALUES;
+                    String embedding = UNRELATED_VALUES;
+                    if (input.startsWith("## ")) embedding = KNOWLEDGE_VALUES;
+                    else if (!input.contains("\n") || input.startsWith("RAG Keychron")) embedding = VALUES;
+                    else if (input.startsWith("RAG Borderline")) embedding = BORDERLINE_VALUES;
                     embeddings.add("{\"values\":[" + embedding + "]}");
                 }
                 send(exchange, 200, embeddings.toString());

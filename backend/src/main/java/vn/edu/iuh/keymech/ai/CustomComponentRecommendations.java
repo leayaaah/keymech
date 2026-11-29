@@ -20,7 +20,6 @@ import vn.edu.iuh.keymech.util.ProductSpecifications;
 final class CustomComponentRecommendations {
 
     private static final Pattern KEYCAP_SET = Pattern.compile("\\b(?:bo keycap|keycaps? set)\\b");
-    private static final Pattern SILENT = Pattern.compile("\\bsilent\\b");
     private static final List<String> KEYCAP_SPECS = List.of("stem", "physicalLayout", "spacebarWidth", "rightShiftWidth");
     private final ObjectMapper mapper;
 
@@ -226,7 +225,7 @@ final class CustomComponentRecommendations {
         boolean inCategory(String slug) { return slug.equals(product.getCategory().getSlug()); }
         boolean silent() {
             var flag = specs.path("silent");
-            return flag.isBoolean() ? flag.asBoolean() : SILENT.matcher(name()).find();
+            return flag.isBoolean() && flag.asBoolean();
         }
         String silentLabel() {
             if (silent()) return "có switch silent";

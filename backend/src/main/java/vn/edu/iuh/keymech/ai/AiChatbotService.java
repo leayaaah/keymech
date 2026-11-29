@@ -51,6 +51,8 @@ public class AiChatbotService implements ChatbotService {
         hot swap keycap oem pbt abs profile ansi iso stem
         layout fullsize tkl 100% 75% 65% 60% 40% custom kit barebone plate pcb stabilizer
         gaming game led rgb wireless bluetooth usb silent solder lube puller
+        quang optical hall effect magnetic rapid trigger membrane 96% nkro polling firmware
+        remap macro telex vni housing actuation travel gasket thock clack ping
         """);
     private static final Set<String> STOP_WORDS = words("""
         a ban co khong nao gi the duoi tren toi tam khoang trieu tr nghin k dong vnd
@@ -58,8 +60,11 @@ public class AiChatbotService implements ChatbotService {
         con hang het tim mua gia re dat cu ngan sach san pham cai gom mot bo mau day cap
         duoc roi nua minh nay do ay la may du se sao
         """);
+    private static final Set<String> FILLER = words("oi nhe giup xin nho cam on ok okay um uh ha nha vay");
     private static final Pattern CATALOG_PHRASE = Pattern.compile(
-        "\\b(?:ban phim|phu kien|ke tay|cap usb(?:[ -]c)?|cap sac|dung cu|go em|it on|am thanh|van phong|hoc tap|khong day|mach han)\\b");
+        "\\b(?:ban phim|phu kien|ke tay|cap usb(?:[ -]c)?|cap sac|dung cu|go em|it on|am thanh|van phong"
+            + "|hoc tap|khong day|mach han|quang co|quang hoc|co hoc|tu tinh|hall effect|rapid trigger|luc nhan"
+            + "|hanh trinh|diem kich hoat|tieu am|go dup|tieng viet)\\b");
     private static final Pattern MODEL_SUFFIX = Pattern.compile(
         "(?:\\s*\\((?:goi|pack)\\s+\\d+\\)|\\s+(?:\\d{2,3}%|tkl|fullsize))$");
     private static final Pattern MODEL_CODE = Pattern.compile("\\b[a-z]+\\d+[a-z0-9]*\\b");
@@ -131,9 +136,9 @@ public class AiChatbotService implements ChatbotService {
         String genericQuery = catalogQuery(question, Set.of());
         String query = catalogQuery(question, catalogTerms(catalog));
         String category = RuleBasedChatbotService.catalogCategory(question);
-        if (query.isBlank()) {
-            log.debug("Chatbot không dùng AI vì không còn từ khóa sau khi lọc");
-            return category == null ? rule.clarify() : null;
+        if (!hasSubject(query)) {
+            log.debug("Chatbot không dùng AI vì không nhận diện được chủ đề sau khi lọc");
+            return rule.clarify();
         }
 
         boolean explanation = RuleBasedChatbotService.isExplanation(question);
@@ -149,9 +154,7 @@ public class AiChatbotService implements ChatbotService {
         }
 
         var filters = new FilterExpressionBuilder();
-        var knowledge = store.similaritySearch(SearchRequest.builder().query(genericQuery).topK(3)
-            .similarityThreshold(KNOWLEDGE_SIMILARITY)
-            .filterExpression(filters.eq("type", "KNOWLEDGE").build()).build());
+        var knowledge = search(genericQuery, 3, KNOWLEDGE_SIMILARITY, filters.eq("type", "KNOWLEDGE"), "KNOWLEDGE");
         if (knowledge.isEmpty()) {
             log.debug("Chatbot không gọi model vì không tìm được tài liệu kiến thức phù hợp");
             return catalogResult(ids, layout, budget, category);
@@ -202,9 +205,19 @@ public class AiChatbotService implements ChatbotService {
         productFilter = filters.and(productFilter, filters.in("categoryId", categoryIds));
         if (layout != null) productFilter = filters.and(productFilter, filters.eq("layout", layout));
         if (budget != null) productFilter = filters.and(productFilter, filters.lte("price", budget));
-        return store.similaritySearch(SearchRequest.builder().query(query).topK(8)
-                .similarityThreshold(PRODUCT_SIMILARITY).filterExpression(productFilter.build()).build()).stream()
+        return search(query, 8, PRODUCT_SIMILARITY, productFilter, "PRODUCT").stream()
             .map(AiChatbotService::productId).filter(id -> id != null).distinct().toList();
+    }
+
+    private List<Document> search(String query, int topK, double threshold,
+                                  FilterExpressionBuilder.Op filter, String documentType) {
+        var results = store.similaritySearch(SearchRequest.builder().query(query).topK(topK)
+            .similarityThreshold(threshold).filterExpression(filter.build()).build());
+        if (log.isDebugEnabled()) {
+            log.debug("Chatbot similarity {} (ngưỡng {}): {}", documentType, threshold,
+                results.stream().map(Document::getScore).toList());
+        }
+        return results;
     }
 
     private List<ChatProductResponse> eligibleProducts(List<Long> ids, String layout, BigDecimal budget, String category) {
@@ -239,9 +252,14 @@ public class AiChatbotService implements ChatbotService {
     private static String catalogQuery(String question, Set<String> catalogTerms) {
         var phrases = CATALOG_PHRASE.matcher(question).results().map(match -> match.group());
         var tokens = PRODUCT_TEXT.matcher(question).results().map(match -> match.group())
-            .filter(token -> !STOP_WORDS.contains(token))
+            .filter(token -> !STOP_WORDS.contains(token) && !FILLER.contains(token))
             .filter(token -> KEYBOARD_WORDS.contains(token) || catalogTerms.contains(token));
         return Stream.concat(phrases, tokens).distinct().collect(Collectors.joining(" "));
+    }
+
+    private static boolean hasSubject(String query) {
+        return PRODUCT_TEXT.matcher(query).results().map(match -> match.group())
+            .anyMatch(token -> !STOP_WORDS.contains(token) && !FILLER.contains(token));
     }
 
     private static boolean mentionsProduct(String answer, List<Product> catalog) {
