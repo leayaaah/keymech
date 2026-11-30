@@ -1,0 +1,522 @@
+/* Account and order screens adapted from the KeyMech Stitch designs. */
+.km-shell:has(.km-main > .km-customer-stitch) {
+  background-color: var(--color-surface-subtle);
+}
+
+.km-customer-stitch {
+  --customer-card-padding: clamp(var(--space-4), 2.5vw, var(--space-8));
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.km-customer-stitch .km-account-grid {
+  grid-template-columns: clamp(220px, 24vw, 308px) minmax(0, 1fr);
+}
+
+.km-customer-stitch .km-account-sidebar {
+  padding: var(--space-4);
+}
+
+.km-customer-stitch .km-account-user-card {
+  padding: var(--space-4);
+  border: 0;
+  border-radius: var(--radius-md);
+  background-color: var(--color-surface-subtle);
+}
+
+.km-customer-stitch .km-account-avatar {
+  color: var(--color-text-on-dark);
+  background-color: var(--color-primary);
+}
+
+.km-customer-stitch .km-account-nav-link,
+.km-customer-stitch .km-account-logout {
+  min-height: 44px;
+}
+
+.km-customer-stitch .km-account-nav-link.active {
+  background-color: var(--color-primary-soft);
+  color: var(--color-primary);
+}
+
+.km-customer-stitch .km-account-nav svg {
+  flex-shrink: 0;
+}
+
+.km-customer-stitch .km-account-logout {
+  border-top: 1px solid var(--color-border-subtle);
+}
+
+.km-customer-stitch .km-account-card {
+  padding: var(--customer-card-padding);
+  border-color: var(--color-border-subtle);
+}
+
+.km-customer-stitch .km-auth-subtitle {
+  margin: var(--space-2) 0 0;
+  line-height: 1.5;
+}
+
+.km-account-form {
+  gap: var(--space-6);
+}
+
+.km-account-form-heading,
+.km-order-items > h2 {
+  padding-bottom: var(--space-4);
+  border-bottom: 1px solid var(--color-border-subtle);
+}
+
+.km-account-form .km-input {
+  min-height: 46px;
+}
+
+.km-account-form .km-profile-actions {
+  padding-top: var(--space-4);
+}
+
+.km-account-form .km-profile-hero {
+  padding: var(--space-5);
+}
+
+.km-profile-identity {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.km-profile-identity strong,
+.km-security-banner h2 {
+  font-size: var(--text-lg);
+}
+
+.km-profile-identity span,
+.km-security-banner p {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.km-security-banner h2,
+.km-security-banner p {
+  margin: 0;
+}
+
+.km-customer-stitch .km-security-banner {
+  border-color: var(--color-border-subtle);
+  background-color: var(--color-surface);
+  box-shadow: var(--shadow-soft);
+}
+
+.km-customer-stitch .km-security-banner-icon {
+  background-color: var(--color-primary-soft);
+  box-shadow: none;
+}
+
+.km-field-label-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-3);
+  font-size: var(--text-sm);
+}
+
+.km-field-label-row a,
+.km-order-back {
+  color: var(--color-primary);
+  font-weight: 600;
+}
+
+.km-password-form .km-input {
+  background-color: var(--color-surface-subtle);
+}
+
+.km-password-form .km-password-wrap .km-input {
+  padding-inline-end: 52px;
+}
+
+.km-password-form .km-password-toggle {
+  right: var(--space-1);
+  width: 44px;
+  min-height: 44px;
+}
+
+.km-password-hint {
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background-color: var(--color-surface-subtle);
+  font-size: var(--text-sm);
+}
+
+.km-password-hint p,
+.km-password-match {
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.km-password-hint p {
+  color: var(--color-text-muted);
+}
+
+.km-password-match {
+  color: var(--color-success);
+}
+
+.km-password-form .km-password-actions {
+  justify-content: flex-start;
+}
+
+.km-customer-stitch .km-orders-heading {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+
+.km-orders-count {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-md);
+  background-color: var(--color-surface-low);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.km-orders-count strong {
+  color: var(--color-primary-deep);
+  font-size: var(--text-xl);
+}
+
+.km-order-list .km-order-filter-pills {
+  gap: var(--space-2);
+  padding: 0;
+  background: transparent;
+}
+
+.km-order-list .km-order-pill-btn {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding-inline: var(--space-3);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-pill);
+  background-color: var(--color-surface);
+  font-size: var(--text-sm);
+}
+
+.km-order-list .km-order-pill-btn.active {
+  background-color: var(--color-primary);
+  border-color: var(--color-primary);
+  color: var(--color-text-on-dark);
+  box-shadow: none;
+}
+
+.km-order-filter-count {
+  min-width: 1.6em;
+  padding-inline: var(--space-1);
+  border-radius: var(--radius-pill);
+  background-color: var(--color-surface-container);
+  color: var(--color-text);
+  font-size: var(--text-xs);
+}
+
+.km-order-list .km-order-card {
+  overflow: hidden;
+  padding: 0;
+}
+
+.km-order-card .km-order-card-heading,
+.km-order-card .km-order-card-body,
+.km-order-card .km-order-card-footer {
+  padding: var(--space-4) var(--customer-card-padding);
+}
+
+.km-order-card-heading,
+.km-order-card-footer {
+  background-color: var(--color-surface-page);
+}
+
+.km-order-card-heading {
+  border-bottom: 1px solid var(--color-border-subtle);
+}
+
+.km-order-card-footer {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.km-order-card .km-order-preview {
+  min-width: 0;
+}
+
+.km-order-amount {
+  display: grid;
+  text-align: right;
+}
+
+.km-order-amount > span,
+.km-order-facts dt {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.km-order-list .km-order-pagination {
+  padding: var(--space-3);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+
+.km-order-detail,
+.km-order-detail-column,
+.km-order-success {
+  display: grid;
+  gap: var(--space-5);
+  min-width: 0;
+}
+
+.km-order-back {
+  justify-self: start;
+  padding-block: var(--space-2);
+}
+
+.km-order-detail-heading .km-stepper {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0;
+  padding: var(--space-5) 0 0;
+  border: 0;
+  border-top: 1px solid var(--color-border-subtle);
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.km-order-detail-heading .km-step {
+  position: relative;
+  flex-direction: column;
+  text-align: center;
+}
+
+.km-order-detail-heading .km-step:not(:last-child)::after {
+  position: absolute;
+  z-index: 0;
+  top: 19px;
+  left: 50%;
+  width: 100%;
+  height: 3px;
+  background-color: var(--color-border);
+  content: '';
+}
+
+.km-order-detail-heading .km-step--done:not(:last-child)::after {
+  background-color: var(--color-primary);
+}
+
+.km-order-detail-heading .km-step-circle {
+  z-index: 1;
+  width: 40px;
+  height: 40px;
+}
+
+.km-order-detail-heading .km-step--done .km-step-circle {
+  background-color: var(--color-primary);
+  border-color: var(--color-primary);
+  color: var(--color-text-on-dark);
+}
+
+.km-order-detail-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  align-items: start;
+  gap: var(--space-5);
+}
+
+.km-order-facts {
+  display: grid;
+  gap: var(--space-4);
+  margin: 0;
+}
+
+.km-order-facts dd {
+  margin: var(--space-1) 0 0;
+  font-weight: 600;
+}
+
+.km-order-address,
+.km-order-grand-total,
+.km-order-success-facts > section {
+  padding: var(--space-4);
+  border-radius: var(--radius-md);
+  background-color: var(--color-surface-low);
+}
+
+.km-order-items .km-spec-line {
+  padding: var(--space-3) var(--space-4);
+  border: 0;
+  border-radius: var(--radius-md);
+  background-color: var(--color-surface-subtle);
+}
+
+.km-order-item-description {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.km-order-items .km-spec-line {
+  flex-wrap: wrap;
+}
+
+.km-order-items .km-spec-line-total {
+  margin-inline-start: auto;
+}
+
+.km-order-grand-total,
+.km-order-status-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+}
+
+.km-order-grand-total strong:last-child {
+  color: var(--color-primary-deep);
+  font-size: clamp(var(--text-xl), 3vw, var(--text-4xl));
+}
+
+.km-order-success {
+  max-width: 900px;
+  margin-inline: auto;
+  gap: var(--space-8);
+}
+
+.km-order-success-heading {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-3);
+  text-align: center;
+}
+
+.km-order-success-heading p {
+  max-width: 56ch;
+}
+
+.km-order-success-heading .km-success-icon {
+  background-color: var(--color-primary-soft);
+  color: var(--color-primary);
+  box-shadow: 0 0 0 4px var(--color-primary-tint);
+}
+
+.km-order-status-banner {
+  justify-content: flex-start;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-primary-tint);
+  border-radius: var(--radius-md);
+  background-color: var(--color-primary-soft);
+}
+
+.km-order-success-facts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+.km-order-success-facts > section {
+  display: grid;
+  justify-items: start;
+  align-content: start;
+  gap: var(--space-1);
+}
+
+.km-order-success-facts h2,
+.km-order-success-facts p {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.km-order-success-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-3);
+}
+
+@media (max-width: 860px) {
+  .km-customer-stitch .km-account-grid,
+  .km-order-detail-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .km-customer-stitch .km-account-mobile-toggle,
+  .km-customer-stitch .km-account-user-card,
+  .km-customer-stitch .km-account-nav .km-account-logout {
+    display: none;
+  }
+
+  .km-customer-stitch .km-account-sidebar {
+    display: block;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .km-customer-stitch .km-account-nav {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+
+  .km-customer-stitch .km-account-nav-link {
+    padding-inline: var(--space-3);
+    border-radius: var(--radius-pill);
+    background-color: var(--color-surface-container);
+  }
+
+  .km-customer-stitch .km-account-nav-link.active {
+    background-color: var(--color-primary);
+    color: var(--color-text-on-dark);
+  }
+
+  .km-order-list .km-order-preview {
+    flex: 1 0 100%;
+    padding: var(--space-2);
+    border-radius: var(--radius-md);
+    background-color: var(--color-surface-low);
+  }
+
+  .km-order-amount {
+    text-align: left;
+  }
+}
+
+@media (max-width: 600px) {
+  .km-order-success-facts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .km-order-success-actions,
+  .km-password-form .km-password-actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .km-orders-heading .km-orders-count {
+    padding-inline: 0;
+    background: transparent;
+  }
+
+  .km-order-detail-heading .km-step-circle {
+    width: 32px;
+    height: 32px;
+  }
+
+  .km-order-detail-heading .km-step:not(:last-child)::after {
+    top: 15px;
+  }
+}

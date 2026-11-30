@@ -4,6 +4,7 @@ import { orderApi } from '../../api/orderApi';
 import EmptyState from '../../components/EmptyState';
 import ErrorState from '../../components/ErrorState';
 import Loading from '../../components/Loading';
+import ProductThumbnail from '../../components/ProductThumbnail';
 import { formatDate } from '../../utils/formatDate';
 import formatVND from '../../utils/formatVND';
 import {
@@ -75,14 +76,22 @@ export default function CustomerOrdersPage() {
 
   return (
     <div className="km-order-list">
-      <h1 className="km-page-title">
-        Đơn hàng của tôi
-      </h1>
+      <header className="km-account-card km-orders-heading">
+        <div>
+          <h1 className="km-page-title">Đơn hàng của tôi</h1>
+          <p className="km-auth-subtitle">Xem lịch sử mua hàng và trạng thái từng đơn.</p>
+        </div>
+        {result && (
+          <div className="km-orders-count">
+            <strong className="km-tabular">{result.totalElements}</strong>
+            <span>Đơn hàng</span>
+          </div>
+        )}
+      </header>
       <div>
         <div className="km-order-filter-pills" role="group" aria-label="Lọc theo trạng thái đơn hàng">
           {STATUS_FILTERS.map((item) => {
             const count = orders.filter((order) => matchesFilter(order, item.value)).length;
-            const label = orders.length > 0 ? `${item.label} (${count})` : item.label;
             const isActive = statusFilter === item.value;
             return (
               <button
@@ -92,7 +101,8 @@ export default function CustomerOrdersPage() {
                 aria-pressed={isActive}
                 onClick={() => setStatusFilter(item.value)}
               >
-                {label}
+                {item.label}
+                {orders.length > 0 && <span className="km-order-filter-count">{count}</span>}
               </button>
             );
           })}
@@ -132,13 +142,13 @@ export default function CustomerOrdersPage() {
           <div className="km-order-cards">
             {filteredOrders.map((order) => (
               <article key={order.id} className="km-panel km-order-card">
-                <div className="km-order-card-row">
+                <header className="km-order-card-row km-order-card-heading">
                   <div>
                     <div className="km-order-code">
                       {order.orderCode}
                     </div>
                     <div className="km-field-hint">
-                      Ngày đặt: {formatDate(order.orderDate)} • {paymentMethodLabels[order.paymentMethod] || order.paymentMethod}
+                      Ngày đặt: {formatDate(order.orderDate)}
                     </div>
                   </div>
                   <div className="km-order-badges">
@@ -153,25 +163,23 @@ export default function CustomerOrdersPage() {
                       </span>
                     )}
                   </div>
+                </header>
+
+                <div className="km-order-card-row km-order-card-body">
+                  <div className="km-order-preview">
+                    <ProductThumbnail src={order.previewItem?.imageUrl} name={order.previewItem?.productName} />
+                    <div>
+                      <strong>{order.previewItem?.productName || 'Sản phẩm trong đơn'}</strong>
+                      <p className="km-field-hint">{paymentMethodLabels[order.paymentMethod] || order.paymentMethod}</p>
+                    </div>
+                  </div>
+                  <div className="km-order-amount">
+                    <span>Tổng thanh toán</span>
+                    <strong className="km-order-total km-tabular">{formatVND(order.totalAmount)}</strong>
+                  </div>
                 </div>
 
-                <div className="km-order-preview">
-                  <div className="km-order-preview-thumb" aria-hidden="true">
-                    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
-                      <rect x="2" y="6" width="20" height="12" rx="2" />
-                      <path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8" strokeLinecap="round" />
-                    </svg>
-                  </div>
-                  <div>
-                    <strong>Sản phẩm trong đơn</strong>
-                    <p className="km-field-hint">Xem tên và số lượng trong chi tiết đơn hàng.</p>
-                  </div>
-                </div>
-
-                <div className="km-order-card-row km-order-card-footer">
-                  <div className="km-order-total km-tabular">
-                    {formatVND(order.totalAmount)}
-                  </div>
+                <footer className="km-order-card-footer">
                   <div className="km-order-actions">
                     {order.status === 'COMPLETED' && (
                       <span className="km-order-rebuy">
@@ -179,35 +187,37 @@ export default function CustomerOrdersPage() {
                         <small id={`rebuy-${order.id}`}>Sắp có</small>
                       </span>
                     )}
-                    <Link to={`/customer/orders/${order.id}`} className="km-btn km-btn-soft">
+                    <Link to={`/customer/orders/${order.id}`} className="km-btn km-btn-primary">
                       Xem chi tiết
                     </Link>
                   </div>
-                </div>
+                </footer>
               </article>
             ))}
           </div>
 
           {result.totalPages > 1 && (
-            <nav className="km-pagination" aria-label="Phân trang đơn hàng">
+            <nav className="km-pagination km-order-pagination" aria-label="Phân trang đơn hàng">
               <button
                 type="button"
-                className="km-page-btn"
+                className="km-btn km-btn-soft km-btn-sm"
+                aria-label="Trang trước"
                 disabled={page === 0}
                 onClick={() => goToPage(page - 1)}
               >
-                ‹
+                Trước
               </button>
               <span style={{ fontSize: 'var(--text-sm)', padding: '0 8px' }}>
                 Trang {page + 1} / {result.totalPages}
               </span>
               <button
                 type="button"
-                className="km-page-btn"
+                className="km-btn km-btn-soft km-btn-sm"
+                aria-label="Trang sau"
                 disabled={page + 1 >= result.totalPages}
                 onClick={() => goToPage(page + 1)}
               >
-                ›
+                Sau
               </button>
             </nav>
           )}

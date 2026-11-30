@@ -943,6 +943,24 @@ img {
   flex-shrink: 0;
 }
 
+.km-product-thumbnail {
+  display: grid;
+  width: 56px;
+  height: 56px;
+  flex-shrink: 0;
+  place-items: center;
+  overflow: hidden;
+  border-radius: var(--radius-md);
+  background-color: var(--color-surface-low);
+  color: var(--color-text-muted);
+}
+
+.km-product-thumbnail img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
 /* Status Stepper (Custom & Order) */
 .km-stepper {
   list-style: none;

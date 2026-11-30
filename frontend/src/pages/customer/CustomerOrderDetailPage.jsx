@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import { orderApi } from '../../api/orderApi';
 import ErrorState from '../../components/ErrorState';
 import Loading from '../../components/Loading';
+import ProductThumbnail from '../../components/ProductThumbnail';
 import StatusStepper from '../../components/StatusStepper';
 import { formatDateTime } from '../../utils/formatDate';
 import formatVND from '../../utils/formatVND';
@@ -20,6 +21,52 @@ function statusBadgeClass(status) {
   if (status === 'CANCELLED') return 'km-badge km-badge--danger';
   if (status === 'SHIPPING' || status === 'CONFIRMED') return 'km-badge km-badge--info';
   return 'km-badge km-badge--warning';
+}
+
+function OrderPaymentStatus({ order }) {
+  if (order.status === 'CANCELLED') return null;
+
+  const tone = order.paymentStatus === 'PAID' ? 'success' : 'neutral';
+  return (
+    <span className={`km-badge km-badge--${tone}`}>
+      <span className="km-badge-dot" aria-hidden="true" />
+      {paymentStatusLabels[order.paymentStatus] || order.paymentStatus}
+    </span>
+  );
+}
+
+function OrderItems({ items = [], showUnitPrice = false }) {
+  return (
+    <section className="km-account-card km-order-items">
+      <h2>Sản phẩm trong đơn ({items.length})</h2>
+      <ul className="km-spec-list">
+        {items.map((item) => (
+          <li key={item.id} className="km-spec-line">
+            <div className="km-order-item-description">
+              <ProductThumbnail src={item.imageUrl} name={item.productName} />
+              <div>
+                <div className="km-spec-name">{item.productName}</div>
+                <div className="km-spec-meta km-tabular">
+                  {showUnitPrice && <>{formatVND(item.unitPrice)} · </>}
+                  Số lượng: {item.quantity}
+                </div>
+              </div>
+            </div>
+            <strong className="km-spec-line-total km-tabular">{formatVND(item.lineTotal)}</strong>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function OrderTotal({ amount }) {
+  return (
+    <div className="km-order-grand-total">
+      <strong>Tổng thanh toán</strong>
+      <strong className="km-tabular">{formatVND(amount)}</strong>
+    </div>
+  );
 }
 
 /**
@@ -105,146 +152,93 @@ function OrderDetail({ id, success }) {
       </Suspense>
     );
 
+  const paymentMethod = paymentMethodLabels[order.paymentMethod] || order.paymentMethod;
+
   if (success) {
     return (
-      <div className="km-success-card">
-        <div className="km-success-icon" aria-hidden="true">
-          <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-            <path d="M20 6L9 17l-5-5" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
-        </div>
-        <h1 className="km-page-title">Đặt hàng thành công!</h1>
-        <p className="km-auth-subtitle" style={{ fontSize: 'var(--text-lg)' }}>
-          Cảm ơn {order.receiverName} đã chọn KeyMech. Chúng tôi sẽ sớm xác nhận đơn hàng của bạn.
-        </p>
-        <p className="km-success-code km-tabular">Mã đơn: {order.orderCode}</p>
+      <div className="km-order-success">
+        <header className="km-order-success-heading">
+          <div className="km-success-icon" aria-hidden="true">
+            <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+              <path d="M20 6L9 17l-5-5" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </div>
+          <h1 className="km-page-title">Đặt hàng thành công!</h1>
+          <p className="km-auth-subtitle">
+            Cảm ơn {order.receiverName} đã chọn KeyMech. Hệ thống đã ghi nhận đơn hàng của bạn.
+          </p>
+        </header>
 
-        <div style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
-          <ul className="km-spec-list">
-            {(order.items ?? []).map((item) => (
-              <li key={item.id} className="km-spec-line">
-                <div className="km-spec-name">
-                  {item.productName} <span className="km-spec-meta">× {item.quantity}</span>
-                </div>
-                <strong className="km-spec-line-total km-tabular">
-                  {formatVND(item.lineTotal)}
-                </strong>
-              </li>
-            ))}
-          </ul>
-
-          <div className="km-spec-subtotal">
-            <span>Tổng thanh toán</span>
-            <strong className="km-tabular">{formatVND(order.totalAmount)}</strong>
+        <div className="km-account-card km-order-success-summary">
+          <div className="km-order-status-banner">
+            <strong>Trạng thái đơn hàng</strong>
+            <span className={statusBadgeClass(order.status)}>
+              <span className="km-badge-dot" aria-hidden="true" />
+              {orderStatusLabels[order.status] || order.status}
+            </span>
           </div>
 
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', fontSize: 'var(--text-sm)', color: 'var(--color-text-muted)' }}>
-            <div>
-              <strong style={{ color: 'var(--color-text)' }}>
-                {paymentMethodLabels[order.paymentMethod] || order.paymentMethod}
-              </strong>
-              {order.status !== 'CANCELLED' && (
-                <> • {paymentStatusLabels[order.paymentStatus] || order.paymentStatus}</>
-              )}
-            </div>
-            <div>
-              {order.receiverName} • {order.receiverPhone}
-            </div>
-            <div>{order.shippingAddress}</div>
+          <div className="km-order-success-facts">
+            <section>
+              <h2>Mã đơn hàng</h2>
+              <strong className="km-tabular">{order.orderCode}</strong>
+              <p>{formatDateTime(order.orderDate)}</p>
+            </section>
+            <section>
+              <h2>Thanh toán</h2>
+              <strong>{paymentMethod}</strong>
+              <OrderPaymentStatus order={order} />
+            </section>
+            <section>
+              <h2>Thông tin nhận hàng</h2>
+              <strong>{order.receiverName}</strong>
+              <p className="km-tabular">{order.receiverPhone}</p>
+              <p>{order.shippingAddress}</p>
+            </section>
           </div>
-        </div>
 
-        {paymentPanel}
+          <OrderItems items={order.items ?? []} />
+          <OrderTotal amount={order.totalAmount} />
+          {paymentPanel}
 
-        <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', marginTop: '8px' }}>
-          <Link to={`/customer/orders/${order.id}`} className="km-btn km-btn-primary">
-            Xem đơn hàng
-          </Link>
-          <Link to="/products" className="km-btn km-btn-soft">
-            Tiếp tục mua sắm
-          </Link>
+          <div className="km-order-success-actions">
+            <Link to={`/customer/orders/${order.id}`} className="km-btn km-btn-primary">
+              Xem đơn hàng
+            </Link>
+            <Link to="/products" className="km-btn km-btn-soft">
+              Tiếp tục mua sắm
+            </Link>
+          </div>
         </div>
       </div>
     );
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-5)' }}>
-      <nav className="km-breadcrumb" aria-label="Breadcrumb">
-        <Link to="/">Trang chủ</Link>
-        <span aria-hidden="true">/</span>
-        <Link to="/customer/orders">Đơn hàng của tôi</Link>
-        <span aria-hidden="true">/</span>
-        <strong style={{ color: 'var(--color-primary)' }}>{order.orderCode}</strong>
-      </nav>
+    <div className="km-order-detail">
+      <Link to="/customer/orders" className="km-order-back">
+        Quay lại danh sách đơn hàng
+      </Link>
 
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
-        <div>
-          <h1 className="km-page-title">
-            Đơn hàng {order.orderCode}
-          </h1>
-          <p className="km-auth-subtitle">Đặt lúc {formatDateTime(order.orderDate)}</p>
-        </div>
-        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+      <header className="km-account-card km-order-detail-heading">
+        <div className="km-order-card-row">
+          <div>
+            <p className="km-auth-subtitle">Đặt lúc {formatDateTime(order.orderDate)}</p>
+            <h1 className="km-page-title">Chi tiết đơn hàng {order.orderCode}</h1>
+          </div>
           <span className={statusBadgeClass(order.status)}>
             <span className="km-badge-dot" aria-hidden="true" />
             {orderStatusLabels[order.status] || order.status}
           </span>
-          {order.status !== 'CANCELLED' && (
-            <span className={order.paymentStatus === 'PAID' ? 'km-badge km-badge--success' : 'km-badge km-badge--neutral'}>
-              <span className="km-badge-dot" aria-hidden="true" />
-              {paymentStatusLabels[order.paymentStatus] || order.paymentStatus}
-            </span>
-          )}
         </div>
-      </div>
-
-      <StatusStepper type="order" status={order.status} />
+        <StatusStepper type="order" status={order.status} />
+      </header>
 
       {order.status === 'CANCELLED' && (
         <div className="km-alert-error">
           Đơn hàng này đã bị hủy. Tồn kho đã được hoàn lại.
         </div>
       )}
-
-      <div className="km-form-row-2">
-        <section className="km-account-card">
-          <h2>Thông tin người nhận</h2>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', fontSize: 'var(--text-sm)' }}>
-            <div>
-              <div className="km-field-hint">Họ tên</div>
-              <strong>{order.receiverName}</strong>
-            </div>
-            <div>
-              <div className="km-field-hint">Số điện thoại</div>
-              <strong className="km-tabular">{order.receiverPhone}</strong>
-            </div>
-            <div>
-              <div className="km-field-hint">Địa chỉ giao hàng</div>
-              <strong>{order.shippingAddress}</strong>
-            </div>
-          </div>
-        </section>
-
-        <section className="km-account-card">
-          <h2>Thanh toán &amp; Hóa đơn</h2>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', fontSize: 'var(--text-sm)' }}>
-            <div>
-              <div className="km-field-hint">Phương thức thanh toán</div>
-              <strong>{paymentMethodLabels[order.paymentMethod] || order.paymentMethod}</strong>
-            </div>
-            {order.status !== 'CANCELLED' && (
-              <div>
-                <div className="km-field-hint" style={{ marginBottom: '4px' }}>Trạng thái thanh toán</div>
-                <span className={order.paymentStatus === 'PAID' ? 'km-badge km-badge--success' : 'km-badge km-badge--neutral'}>
-                  <span className="km-badge-dot" aria-hidden="true" />
-                  {paymentStatusLabels[order.paymentStatus] || order.paymentStatus}
-                </span>
-              </div>
-            )}
-          </div>
-        </section>
-      </div>
 
       {paymentPanel}
 
@@ -269,26 +263,36 @@ function OrderDetail({ id, success }) {
         </section>
       )}
 
-      <section className="km-account-card">
-        <h2>Sản phẩm trong đơn ({(order.items ?? []).length})</h2>
-        <ul className="km-spec-list">
-          {(order.items ?? []).map((item) => (
-            <li key={item.id} className="km-spec-line">
-              <div style={{ minWidth: 0 }}>
-                <div className="km-spec-name">{item.productName}</div>
-                <div className="km-spec-meta km-tabular">
-                  Đơn giá tại thời điểm mua: {formatVND(item.unitPrice)} × {item.quantity}
-                </div>
-              </div>
-              <strong className="km-spec-line-total km-tabular">{formatVND(item.lineTotal)}</strong>
-            </li>
-          ))}
-        </ul>
-        <div className="km-spec-subtotal">
-          <span>Tổng thanh toán</span>
-          <strong className="km-tabular">{formatVND(order.totalAmount)}</strong>
+      <div className="km-order-detail-grid">
+        <div className="km-order-detail-column">
+          <section className="km-account-card">
+            <h2>Thông tin người nhận</h2>
+            <dl className="km-order-facts">
+              <div><dt>Họ tên</dt><dd>{order.receiverName}</dd></div>
+              <div><dt>Số điện thoại</dt><dd className="km-tabular">{order.receiverPhone}</dd></div>
+              <div className="km-order-address"><dt>Địa chỉ giao hàng</dt><dd>{order.shippingAddress}</dd></div>
+            </dl>
+          </section>
+
+          <section className="km-account-card">
+            <h2>Thông tin thanh toán</h2>
+            <dl className="km-order-facts">
+              <div><dt>Phương thức thanh toán</dt><dd>{paymentMethod}</dd></div>
+              {order.status !== 'CANCELLED' && (
+                <div><dt>Trạng thái thanh toán</dt><dd><OrderPaymentStatus order={order} /></dd></div>
+              )}
+            </dl>
+          </section>
         </div>
-      </section>
+
+        <div className="km-order-detail-column">
+          <OrderItems items={order.items ?? []} showUnitPrice />
+          <section className="km-account-card">
+            <h2>Tóm tắt thanh toán</h2>
+            <OrderTotal amount={order.totalAmount} />
+          </section>
+        </div>
+      </div>
     </div>
   );
 }

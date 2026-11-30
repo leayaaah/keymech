@@ -146,30 +146,27 @@ export function CustomerProfilePage() {
 
   return (
     <>
-      <div>
-        <h1 className="km-page-title">Hồ sơ cá nhân</h1>
-        <p className="km-auth-subtitle">Quản lý thông tin liên hệ và địa chỉ giao hàng mặc định của bạn.</p>
-      </div>
-
-      <form className="km-account-card" onSubmit={handleSubmit} noValidate>
+      <form className="km-account-card km-account-form" onSubmit={handleSubmit} noValidate>
+        <header className="km-account-form-heading">
+          <h1 className="km-page-title">Hồ sơ cá nhân</h1>
+          <p className="km-auth-subtitle">Quản lý thông tin liên hệ và địa chỉ giao hàng mặc định của bạn.</p>
+        </header>
         <div className="km-profile-hero">
           <div className="km-profile-hero-left">
             <span className="km-profile-avatar-lg" aria-hidden="true">
               {getInitials(savedProfile?.fullName || email)}
             </span>
-            <div>
-              <strong style={{ display: 'block', fontSize: 'var(--text-xl)', color: 'var(--color-text)' }}>
+            <div className="km-profile-identity">
+              <strong>
                 {savedProfile?.fullName || fullName || 'Khách hàng'}
               </strong>
-              <span style={{ display: 'block', fontSize: 'var(--text-sm)', color: 'var(--color-text-muted)' }}>
+              <span>
                 {email}
               </span>
             </div>
           </div>
           <span className="km-badge km-badge--info">Khách hàng</span>
         </div>
-
-        <h2>Thông tin cơ bản</h2>
 
         <div className="km-form-row-2">
           <div className="km-field">
@@ -185,9 +182,11 @@ export function CustomerProfilePage() {
                 setFullName(e.target.value);
                 if (fieldErrors.fullName) setFieldErrors((p) => ({ ...p, fullName: '' }));
               }}
+              aria-invalid={Boolean(fieldErrors.fullName)}
+              aria-describedby={fieldErrors.fullName ? 'profile-fullname-error' : undefined}
               autoComplete="name"
             />
-            {fieldErrors.fullName && <p className="km-field-error">{fieldErrors.fullName}</p>}
+            {fieldErrors.fullName && <p id="profile-fullname-error" className="km-field-error">{fieldErrors.fullName}</p>}
           </div>
 
           <div className="km-field">
@@ -208,40 +207,40 @@ export function CustomerProfilePage() {
           </div>
         </div>
 
-        <div className="km-form-row-2">
-          <div className="km-field">
-            <label htmlFor="profile-phone" className="km-label">
-              Số điện thoại
-            </label>
-            <input
-              id="profile-phone"
-              type="tel"
-              className={`km-input ${fieldErrors.phone ? 'km-input--error' : ''}`}
-              value={phone}
-              placeholder="09xxxxxxxx"
-              onChange={(e) => {
-                setPhone(e.target.value);
-                if (fieldErrors.phone) setFieldErrors((p) => ({ ...p, phone: '' }));
-              }}
-              autoComplete="tel"
-            />
-            {fieldErrors.phone && <p className="km-field-error">{fieldErrors.phone}</p>}
-          </div>
+        <div className="km-field">
+          <label htmlFor="profile-phone" className="km-label">
+            Số điện thoại
+          </label>
+          <input
+            id="profile-phone"
+            type="tel"
+            className={`km-input ${fieldErrors.phone ? 'km-input--error' : ''}`}
+            value={phone}
+            placeholder="09xxxxxxxx"
+            onChange={(e) => {
+              setPhone(e.target.value);
+              if (fieldErrors.phone) setFieldErrors((p) => ({ ...p, phone: '' }));
+            }}
+            aria-invalid={Boolean(fieldErrors.phone)}
+            aria-describedby={fieldErrors.phone ? 'profile-phone-error' : undefined}
+            autoComplete="tel"
+          />
+          {fieldErrors.phone && <p id="profile-phone-error" className="km-field-error">{fieldErrors.phone}</p>}
+        </div>
 
-          <div className="km-field">
-            <label htmlFor="profile-address" className="km-label">
-              Địa chỉ giao hàng
-            </label>
-            <input
-              id="profile-address"
-              type="text"
-              className="km-input"
-              value={address}
-              placeholder="Số nhà, tên đường, quận/huyện, tỉnh/thành"
-              onChange={(e) => setAddress(e.target.value)}
-              autoComplete="street-address"
-            />
-          </div>
+        <div className="km-field">
+          <label htmlFor="profile-address" className="km-label">
+            Địa chỉ giao hàng
+          </label>
+          <input
+            id="profile-address"
+            type="text"
+            className="km-input"
+            value={address}
+            placeholder="Số nhà, tên đường, quận/huyện, tỉnh/thành"
+            onChange={(e) => setAddress(e.target.value)}
+            autoComplete="street-address"
+          />
         </div>
 
         <div className="km-profile-actions">
@@ -268,16 +267,12 @@ export function CustomerProfilePage() {
             </svg>
           </span>
           <div>
-            <strong style={{ display: 'block', fontSize: 'var(--text-base)', color: 'var(--color-text)' }}>
-              Bạn muốn tăng cường bảo mật hoặc cập nhật mật khẩu mới?
-            </strong>
-            <span style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text-muted)' }}>
-              Thay đổi mật khẩu định kỳ giúp bảo vệ tài khoản và lịch sử đặt hàng của bạn.
-            </span>
+            <h2>Bảo mật tài khoản</h2>
+            <p>Đổi mật khẩu đăng nhập KeyMech của bạn.</p>
           </div>
         </div>
         <Link to="/customer/change-password" className="km-btn km-btn-soft">
-          Đổi mật khẩu ngay →
+          Đổi mật khẩu ngay
         </Link>
       </div>
     </>

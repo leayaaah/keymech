@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { Link, NavLink, Outlet, matchPath, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import '../styles/customer.css';
+import '../styles/customer-stitch.css';
 
 const NAV_ITEMS = [
   { to: '/customer/orders', label: 'Đơn hàng của tôi', icon: 'orders' },
@@ -60,6 +61,12 @@ export function CustomerLayout() {
   const location = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
 
+  const path = location.pathname.replace(/\/+$/, '');
+  const orderFlow = matchPath('/customer/orders/:id', path)
+    || matchPath('/customer/orders/:id/success', path);
+  const accountOverview = ['/customer/profile', '/customer/change-password', '/customer/orders']
+    .some((route) => matchPath(route, path));
+
   const currentSection =
     NAV_ITEMS.find((item) => location.pathname.startsWith(item.to))?.label || 'Tài khoản';
 
@@ -68,8 +75,16 @@ export function CustomerLayout() {
     navigate('/', { replace: true, state: null });
   };
 
+  if (orderFlow) {
+    return (
+      <div className="km-customer-stitch">
+        <Outlet />
+      </div>
+    );
+  }
+
   return (
-    <div className="km-account-wrap">
+    <div className={`km-account-wrap${accountOverview ? ' km-customer-stitch' : ''}`}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
         <nav className="km-breadcrumb" aria-label="Breadcrumb">
           <Link to="/">Trang chủ</Link>
@@ -82,6 +97,8 @@ export function CustomerLayout() {
         <button
           type="button"
           className="km-btn km-btn-soft km-account-mobile-toggle"
+          aria-expanded={menuOpen}
+          aria-controls="customer-account-sidebar"
           onClick={() => setMenuOpen((o) => !o)}
         >
           {menuOpen ? 'Đóng menu tài khoản' : 'Menu tài khoản'}
@@ -89,7 +106,7 @@ export function CustomerLayout() {
       </div>
 
       <div className="km-account-grid">
-        <aside className={`km-account-sidebar ${menuOpen ? '' : 'km-account-sidebar--collapsed'}`}>
+        <aside id="customer-account-sidebar" className={`km-account-sidebar ${menuOpen ? '' : 'km-account-sidebar--collapsed'}`}>
           <div className="km-account-user-card">
             <span className="km-account-avatar" aria-hidden="true">
               {getInitials(user?.fullName || user?.email)}

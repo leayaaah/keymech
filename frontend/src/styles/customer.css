@@ -282,16 +282,6 @@
   gap: var(--space-3);
 }
 
-.km-order-preview-thumb {
-  display: grid;
-  flex: 0 0 56px;
-  height: 56px;
-  place-items: center;
-  border-radius: var(--radius-md);
-  color: var(--color-text-muted);
-  background: var(--color-surface-subtle);
-}
-
 .km-order-rebuy {
   display: inline-flex;
   align-items: center;
