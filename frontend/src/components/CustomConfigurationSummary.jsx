@@ -1,6 +1,16 @@
 import formatVND from '../utils/formatVND';
+import kitsImage from '../assets/shop-kits.webp';
+import switchesImage from '../assets/shop-switches.webp';
+import keycapsImage from '../assets/shop-keycaps.webp';
+import toolsImage from '../assets/shop-tools.webp';
 
 const SLOT_LABELS = { KIT: 'Kit', SWITCH: 'Switch', KEYCAP: 'Keycap', STABILIZER: 'Stabilizer' };
+const SLOT_FALLBACKS = {
+  KIT: kitsImage,
+  SWITCH: switchesImage,
+  KEYCAP: keycapsImage,
+  STABILIZER: toolsImage,
+};
 
 export default function CustomConfigurationSummary({ request }) {
   const parts = request.components ?? [];
@@ -25,22 +35,37 @@ export default function CustomConfigurationSummary({ request }) {
       {parts.length > 0 ? (
         <>
           <ul className="km-spec-list">
-            {parts.map((part) => (
-              <li key={part.slot} className="km-spec-line">
-                <div className="km-spec-line-main">
-                  <span className="km-spec-slot">{SLOT_LABELS[part.slot] || part.slot}</span>
-                  <div>
-                    <div className="km-spec-name">{part.name}</div>
-                    <div className="km-spec-meta km-tabular">
-                      {formatVND(part.unitPrice)} × {part.quantity}
+            {parts.map((part) => {
+              const fallback = SLOT_FALLBACKS[part.slot] || kitsImage;
+              return (
+                <li key={part.slot} className="km-spec-line">
+                  <div className="km-spec-line-main">
+                    <img
+                      src={part.imageUrl || fallback}
+                      alt={part.name}
+                      className="km-spec-thumb"
+                      loading="lazy"
+                      onError={(e) => {
+                        if (fallback && !e.currentTarget.dataset.fallbackApplied) {
+                          e.currentTarget.dataset.fallbackApplied = '1';
+                          e.currentTarget.src = fallback;
+                        }
+                      }}
+                    />
+                    <div style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: '3px' }}>
+                      <span className="km-spec-slot">{SLOT_LABELS[part.slot] || part.slot}</span>
+                      <div className="km-spec-name">{part.name}</div>
+                      <div className="km-spec-meta km-tabular">
+                        {formatVND(part.unitPrice)} × {part.quantity}
+                      </div>
                     </div>
                   </div>
-                </div>
-                <strong className="km-spec-line-total km-tabular">
-                  {formatVND(part.unitPrice * part.quantity)}
-                </strong>
-              </li>
-            ))}
+                  <strong className="km-spec-line-total km-tabular">
+                    {formatVND(part.unitPrice * part.quantity)}
+                  </strong>
+                </li>
+              );
+            })}
           </ul>
 
           <div className="km-spec-subtotal">

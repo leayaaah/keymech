@@ -7,9 +7,9 @@ import vn.edu.iuh.keymech.model.Product;
 public record CustomKitOption(Part kit, String layout, boolean hotSwap, boolean stabilizersIncluded,
                               List<Part> switches, List<Part> keycaps, List<Part> stabilizers) {
 
-    public record Part(long productId, String name, BigDecimal unitPrice, int quantity) {
+    public record Part(long productId, String name, BigDecimal unitPrice, int quantity, String imageUrl) {
         public static Part of(Product product, int quantity) {
-            return new Part(product.getId(), product.getName(), product.getPrice(), quantity);
+            return new Part(product.getId(), product.getName(), product.getPrice(), quantity, product.getImageUrl());
         }
     }
 }

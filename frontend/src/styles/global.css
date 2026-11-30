@@ -15,7 +15,6 @@ body {
   background-color: var(--color-bg);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  min-width: 360px;
 }
 
 #root {
@@ -1093,12 +1092,22 @@ img {
   flex: 1 1 200px;
 }
 
+.km-spec-thumb {
+  width: 52px;
+  height: 52px;
+  border-radius: 10px;
+  object-fit: cover;
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-border-subtle);
+  flex-shrink: 0;
+}
+
 .km-spec-slot {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 82px;
-  padding: 3px 8px;
+  width: fit-content;
+  padding: 2px 8px;
   border-radius: 6px;
   background-color: var(--color-surface);
   border: 1px solid var(--color-border-subtle);

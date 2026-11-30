@@ -73,6 +73,11 @@ export function AdminReportsPage() {
     <div className="km-admin-reports">
       <div className="km-portal-top km-admin-reports__header">
         <div>
+          <div className="km-portal-breadcrumb" aria-label="Breadcrumb">
+            <span>Quản trị hệ thống</span>
+            <span aria-hidden="true">›</span>
+            <strong className="km-admin-reports__crumb-current">Báo cáo doanh thu</strong>
+          </div>
           <h1 className="km-portal-title">Báo cáo &amp; Thống kê doanh thu</h1>
           <p className="km-portal-subtitle">
             Tổng hợp doanh thu đơn hàng đã thanh toán (PAID), số đơn phát sinh và yêu cầu Custom.
@@ -189,7 +194,7 @@ export function AdminReportsPage() {
             </article>
           </div>
 
-          <AdminRevenueCharts key={period} period={isToday ? 'TODAY' : 'MONTH'} />
+          <AdminRevenueCharts key={`${period}-${reloadKey}`} period={isToday ? 'TODAY' : 'MONTH'} />
 
           <div className="km-dashboard-split">
             <section className="km-panel" aria-labelledby="report-custom-chart">
@@ -197,22 +202,33 @@ export function AdminReportsPage() {
                 <h2 id="report-custom-chart" className="km-panel-title">
                   Biểu đồ yêu cầu Custom theo trạng thái
                 </h2>
-                <span className="km-badge km-badge--warning">Tổng: {totalCustom} yêu cầu</span>
+                <span className="km-panel-meta">Tổng: {totalCustom} yêu cầu</span>
               </div>
 
-              {totalCustom === 0 && <p className="km-panel-meta km-admin-reports__empty">Chưa có yêu cầu Custom.</p>}
+              {totalCustom === 0 && (
+                <p className="km-panel-meta km-admin-reports__empty">Chưa có yêu cầu Custom.</p>
+              )}
               <div className="km-progress-list">
                 {Object.entries(customStatusLabels).map(([status, label]) => {
                   const val = customCounts[status] || 0;
                   const barWidth = Math.round((val / maxCustom) * 100);
+                  const pct = totalCustom > 0 ? Math.round((val / totalCustom) * 100) : 0;
                   const tone = CUSTOM_TONE[status] || 'neutral';
                   return (
                     <div className="km-progress-row" key={status}>
                       <div className="km-progress-top">
                         <span className="km-progress-label">{label}</span>
-                        <span className="km-progress-count">{val} yêu cầu</span>
+                        <span className="km-progress-count">
+                          {val} yêu cầu ({pct}%)
+                        </span>
                       </div>
-                      <div className="km-progress-track" aria-hidden="true">
+                      <div
+                        className="km-progress-track"
+                        role="progressbar"
+                        aria-valuenow={pct}
+                        aria-valuemin={0}
+                        aria-valuemax={100}
+                      >
                         <div className={`km-progress-fill km-progress-fill--${tone}`} style={{ width: `${barWidth}%` }} />
                       </div>
                     </div>
@@ -254,17 +270,26 @@ export function AdminReportsPage() {
                       <td><strong>+{stats.newUsersToday}</strong></td>
                       <td><strong>+{stats.newUsersThisMonth}</strong></td>
                     </tr>
-                    <tr className="km-admin-reports__pending-row">
-                      <th scope="row">Đơn đang chờ xử lý</th>
-                      <td colSpan={2}>
-                        <span className={stats.pendingOrders > 0 ? 'km-badge km-badge--warning' : 'km-badge km-badge--success'}>
-                          <span className="km-badge-dot" aria-hidden="true" />
-                          {stats.pendingOrders} đơn (NEW)
-                        </span>
-                      </td>
-                    </tr>
                   </tbody>
                 </table>
+              </div>
+
+              <div className="km-admin-reports__summary-footer" aria-label="Tổng quan vận hành toàn hệ thống">
+                <div className="km-admin-reports__summary-item">
+                  <span>Đơn đang chờ xử lý</span>
+                  <span className={stats.pendingOrders > 0 ? 'km-badge km-badge--warning' : 'km-badge km-badge--success'}>
+                    <span className="km-badge-dot" aria-hidden="true" />
+                    {stats.pendingOrders} đơn (NEW)
+                  </span>
+                </div>
+                <div className="km-admin-reports__summary-item">
+                  <span>Tổng đơn toàn hệ thống</span>
+                  <strong>{stats.totalOrders} đơn</strong>
+                </div>
+                <div className="km-admin-reports__summary-item">
+                  <span>Tổng tài khoản</span>
+                  <strong>{stats.totalUsers} tài khoản</strong>
+                </div>
               </div>
             </section>
           </div>

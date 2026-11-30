@@ -12,10 +12,31 @@ import { customStatusLabels } from '../../utils/orderLabels';
 import { getFeatureErrorMessage } from '../../utils/apiError';
 import { toast } from '../../utils/toast';
 import { draftNote, draftParts, MIN_CUSTOM_BUDGET, readCustomDraft } from '../../utils/chatCustomDraft';
+import kitsImage from '../../assets/shop-kits.webp';
+import switchesImage from '../../assets/shop-switches.webp';
+import keycapsImage from '../../assets/shop-keycaps.webp';
+import toolsImage from '../../assets/shop-tools.webp';
 import '../../styles/auth.css';
 import '../../styles/customer.css';
 
 const MAX_NOTE_LENGTH = 1000;
+
+function PartThumbImage({ src, fallback, alt, className }) {
+  return (
+    <img
+      src={src || fallback}
+      alt={alt}
+      className={className}
+      loading="lazy"
+      onError={(e) => {
+        if (fallback && !e.currentTarget.dataset.fallbackApplied) {
+          e.currentTarget.dataset.fallbackApplied = '1';
+          e.currentTarget.src = fallback;
+        }
+      }}
+    />
+  );
+}
 
 const LIST_STATUS_FILTERS = [
   { value: 'ALL', label: 'Tất cả' },
@@ -33,7 +54,18 @@ function matchesCustomFilter(req, filter) {
   return req.status === filter;
 }
 
-function PartPickerGrid({ id, label, required = true, options, value, onChange, error, disabled, renderBadges }) {
+function PartPickerGrid({
+  id,
+  label,
+  required = true,
+  options,
+  value,
+  onChange,
+  error,
+  disabled,
+  renderBadges,
+  fallbackImage,
+}) {
   return (
     <div className="km-field">
       <div className="km-label">
@@ -58,16 +90,25 @@ function PartPickerGrid({ id, label, required = true, options, value, onChange, 
               disabled={disabled}
               onClick={() => onChange(String(part.productId))}
             >
-              <div className="km-part-card-top">
-                <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-                  {renderBadges?.(part)}
-                </div>
+              <div className="km-part-card-thumb">
+                <PartThumbImage
+                  src={part.imageUrl}
+                  fallback={fallbackImage}
+                  alt={part.name}
+                />
                 <span className="km-part-card-check" aria-hidden="true">
                   <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3">
                     <path d="M20 6 9 17l-5-5" strokeLinecap="round" strokeLinejoin="round" />
                   </svg>
                 </span>
               </div>
+              {renderBadges && (
+                <div className="km-part-card-top">
+                  <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                    {renderBadges(part)}
+                  </div>
+                </div>
+              )}
               <div className="km-part-card-title">{part.name}</div>
               {qty > 1 && (
                 <div className="km-part-card-meta km-tabular">
@@ -137,11 +178,11 @@ function CustomRequestsContent({ draft }) {
   const subtotal = [kitOption?.kit, switchOption, keycapOption, stabilizerOption]
     .reduce((sum, part) => sum + (part ? part.unitPrice * part.quantity : 0), 0);
   const selectedParts = [
-    { key: 'Kit', part: kitOption?.kit },
-    { key: 'Switch', part: switchOption },
-    { key: 'Keycap', part: keycapOption },
+    { key: 'Kit', part: kitOption?.kit, fallback: kitsImage },
+    { key: 'Switch', part: switchOption, fallback: switchesImage },
+    { key: 'Keycap', part: keycapOption, fallback: keycapsImage },
     ...(!kitOption || !kitOption.stabilizersIncluded
-      ? [{ key: 'Stabilizer', part: stabilizerOption }]
+      ? [{ key: 'Stabilizer', part: stabilizerOption, fallback: toolsImage }]
       : []),
   ];
   const selectedCount = selectedParts.filter((item) => Boolean(item.part)).length;
@@ -343,6 +384,7 @@ function CustomRequestsContent({ draft }) {
                     <PartPickerGrid
                       id="custom-kit"
                       label="Kit bàn phím"
+                      fallbackImage={kitsImage}
                       options={kits.map((option) => ({
                         ...option.kit,
                         layout: option.layout,
@@ -380,6 +422,7 @@ function CustomRequestsContent({ draft }) {
                         <PartPickerGrid
                           id="custom-switch"
                           label="Switch"
+                          fallbackImage={switchesImage}
                           options={kitOption.switches}
                           value={switchOption ? form.switchProductId : ''}
                           onChange={(value) => updatePart('switchProductId', value)}
@@ -398,6 +441,7 @@ function CustomRequestsContent({ draft }) {
                         <PartPickerGrid
                           id="custom-keycap"
                           label="Bộ keycap"
+                          fallbackImage={keycapsImage}
                           options={kitOption.keycaps}
                           value={keycapOption ? form.keycapProductId : ''}
                           onChange={(value) => updatePart('keycapProductId', value)}
@@ -408,6 +452,7 @@ function CustomRequestsContent({ draft }) {
                           <PartPickerGrid
                             id="custom-stabilizer"
                             label="Stabilizer"
+                            fallbackImage={toolsImage}
                             options={kitOption.stabilizers}
                             value={stabilizerOption ? form.stabilizerProductId : ''}
                             onChange={(value) => updatePart('stabilizerProductId', value)}
@@ -482,12 +527,22 @@ function CustomRequestsContent({ draft }) {
               </div>
 
               <ul className="km-spec-list">
-                {selectedParts.map(({ key, part }) => (
+                {selectedParts.map(({ key, part, fallback }) => (
                   <li key={key} className="km-spec-line" style={{ padding: '8px 10px' }}>
-                    <div style={{ minWidth: 0 }}>
-                      <div className="km-spec-meta">{key}</div>
-                      <div className="km-spec-name" style={{ fontSize: 'var(--text-xs)' }}>
-                        {part ? part.name : 'Chưa chọn'}
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0, flex: 1 }}>
+                      {part && (
+                        <PartThumbImage
+                          src={part.imageUrl}
+                          fallback={fallback}
+                          alt=""
+                          className="km-summary-mini-thumb"
+                        />
+                      )}
+                      <div style={{ minWidth: 0 }}>
+                        <div className="km-spec-meta">{key}</div>
+                        <div className="km-spec-name" style={{ fontSize: 'var(--text-xs)' }}>
+                          {part ? part.name : 'Chưa chọn'}
+                        </div>
                       </div>
                     </div>
                     <strong className="km-spec-line-total km-tabular" style={{ fontSize: 'var(--text-xs)' }}>
