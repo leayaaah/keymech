@@ -6,7 +6,9 @@
   "variable": [
     { "key": "baseUrl", "value": "http://localhost:8080" },
     { "key": "customerEmail", "value": "" },
-    { "key": "customerPassword", "value": "" }
+    { "key": "customerPassword", "value": "" },
+    { "key": "staffEmail", "value": "" },
+    { "key": "staffPassword", "value": "" }
   ],
   "item": [
     {
@@ -54,6 +56,244 @@
         "  const selected = request.components.find(part => part.slot === 'SWITCH');",
         "  pm.expect(selected.productId).to.equal(Number(pm.collectionVariables.get('switchId')));",
         "  pm.expect(selected.quantity).to.equal(Number(pm.collectionVariables.get('switchQuantity')));",
+        "  pm.collectionVariables.set('customId', request.id);",
+        "});",
+        "if (!pm.variables.get('staffEmail') || !pm.variables.get('staffPassword')) pm.execution.setNextRequest(null);"
+      ] } }]
+    },
+    {
+      "name": "Đăng nhập Staff để báo giá",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/auth/login",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\"email\":\"{{staffEmail}}\",\"password\":\"{{staffPassword}}\"}" }
+      },
+      "event": [{ "listen": "test", "script": { "exec": [
+        "pm.test(\"Đăng nhập Staff để báo giá\", () => {",
+        "  pm.response.to.have.status(200);",
+        "});"
+      ] } }]
+    },
+    {
+      "name": "Lưu báo giá gồm phí giao",
+      "request": {
+        "method": "PUT",
+        "url": "{{baseUrl}}/api/staff/custom-requests/{{customId}}/quote",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\"quotedPrice\":1950000}" }
+      },
+      "event": [{ "listen": "test", "script": { "exec": [
+        "pm.test(\"Lưu báo giá gồm phí giao\", () => {",
+        "  pm.response.to.have.status(200);",
+        "  const result = pm.response.json();",
+        "  pm.expect(result.quotedPrice).to.equal(1950000);",
+        "});"
+      ] } }]
+    },
+    {
+      "name": "Gửi báo giá cho khách",
+      "request": {
+        "method": "PUT",
+        "url": "{{baseUrl}}/api/staff/custom-requests/{{customId}}/status",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\"status\":\"QUOTED\"}" }
+      },
+      "event": [{ "listen": "test", "script": { "exec": [
+        "pm.test(\"Gửi báo giá cho khách\", () => {",
+        "  pm.response.to.have.status(200);",
+        "  const result = pm.response.json();",
+        "  pm.expect(result.status).to.equal('QUOTED');",
+        "});"
+      ] } }]
+    },
+    {
+      "name": "Đăng nhập Customer để chốt báo giá",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/auth/login",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\"email\":\"{{customerEmail}}\",\"password\":\"{{customerPassword}}\"}" }
+      },
+      "event": [{ "listen": "test", "script": { "exec": [
+        "pm.test(\"Đăng nhập Customer để chốt báo giá\", () => {",
+        "  pm.response.to.have.status(200);",
+        "});"
+      ] } }]
+    },
+    {
+      "name": "Chốt báo giá và địa chỉ giao hàng",
+      "request": {
+        "method": "PUT",
+        "url": "{{baseUrl}}/api/custom-requests/my/{{customId}}/accept",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\"quotedPrice\":1950000,\"receiverName\":\"Khách kiểm thử\",\"receiverPhone\":\"0900000000\",\"shippingAddress\":\"12 Đường Kiểm Thử\"}" }
+      },
+      "event": [{ "listen": "test", "script": { "exec": [
+        "pm.test(\"Chốt báo giá và địa chỉ giao hàng\", () => {",
+        "  pm.response.to.have.status(200);",
+        "  const result = pm.response.json();",
+        "  pm.expect(result.status).to.equal('ACCEPTED');",
+        "  pm.expect(result.linkedOrder.status).to.equal('CONFIRMED');",
+        "  pm.collectionVariables.set('orderId', result.linkedOrder.id);",
+        "});"
+      ] } }]
+    },
+    {
+      "name": "Đọc đơn đã tạo",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/orders/my/{{orderId}}"
+      },
+      "event": [{ "listen": "test", "script": { "exec": [
+        "pm.test(\"Đọc đơn đã tạo\", () => {",
+        "  pm.response.to.have.status(200);",
+        "  const result = pm.response.json();",
+        "  pm.expect(result.paymentMethod).to.equal('COD');",
+        "  pm.expect(result.totalAmount).to.equal(1950000);",
+        "  pm.expect(result.canCancel).to.equal(false);",
+        "});"
+      ] } }]
+    },
+    {
+      "name": "Đăng nhập Staff để lắp ráp và giao",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/auth/login",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\"email\":\"{{staffEmail}}\",\"password\":\"{{staffPassword}}\"}" }
+      },
+      "event": [{ "listen": "test", "script": { "exec": [
+        "pm.test(\"Đăng nhập Staff để lắp ráp và giao\", () => {",
+        "  pm.response.to.have.status(200);",
+        "});"
+      ] } }]
+    },
+    {
+      "name": "Chặn giao khi còn chờ lắp",
+      "request": {
+        "method": "PUT",
+        "url": "{{baseUrl}}/api/staff/orders/{{orderId}}/status",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\"status\":\"SHIPPING\"}" }
+      },
+      "event": [{ "listen": "test", "script": { "exec": [
+        "pm.test(\"Chặn giao khi còn chờ lắp\", () => {",
+        "  pm.response.to.have.status(409);",
+        "  const result = pm.response.json();",
+        "  pm.expect(result.error).to.equal('CUSTOM_NOT_READY');",
+        "});"
+      ] } }]
+    },
+    {
+      "name": "Bắt đầu lắp ráp",
+      "request": {
+        "method": "PUT",
+        "url": "{{baseUrl}}/api/staff/custom-requests/{{customId}}/status",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\"status\":\"IN_PROGRESS\"}" }
+      },
+      "event": [{ "listen": "test", "script": { "exec": [
+        "pm.test(\"Bắt đầu lắp ráp\", () => {",
+        "  pm.response.to.have.status(200);",
+        "  const result = pm.response.json();",
+        "  pm.expect(result.status).to.equal('IN_PROGRESS');",
+        "});"
+      ] } }]
+    },
+    {
+      "name": "Hoàn tất lắp ráp",
+      "request": {
+        "method": "PUT",
+        "url": "{{baseUrl}}/api/staff/custom-requests/{{customId}}/status",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\"status\":\"READY_TO_SHIP\"}" }
+      },
+      "event": [{ "listen": "test", "script": { "exec": [
+        "pm.test(\"Hoàn tất lắp ráp\", () => {",
+        "  pm.response.to.have.status(200);",
+        "  const result = pm.response.json();",
+        "  pm.expect(result.status).to.equal('READY_TO_SHIP');",
+        "});"
+      ] } }]
+    },
+    {
+      "name": "Gửi hàng kèm mã vận đơn",
+      "request": {
+        "method": "PUT",
+        "url": "{{baseUrl}}/api/staff/orders/{{orderId}}/status",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\"status\":\"SHIPPING\",\"trackingCode\":\"KM-TEST-001\"}" }
+      },
+      "event": [{ "listen": "test", "script": { "exec": [
+        "pm.test(\"Gửi hàng kèm mã vận đơn\", () => {",
+        "  pm.response.to.have.status(200);",
+        "  const result = pm.response.json();",
+        "  pm.expect(result.status).to.equal('SHIPPING');",
+        "  pm.expect(result.trackingCode).to.equal('KM-TEST-001');",
+        "});"
+      ] } }]
+    },
+    {
+      "name": "Xác nhận thu COD",
+      "request": {
+        "method": "PUT",
+        "url": "{{baseUrl}}/api/staff/orders/{{orderId}}/payment",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\"paymentStatus\":\"PAID\"}" }
+      },
+      "event": [{ "listen": "test", "script": { "exec": [
+        "pm.test(\"Xác nhận thu COD\", () => {",
+        "  pm.response.to.have.status(200);",
+        "  const result = pm.response.json();",
+        "  pm.expect(result.paymentStatus).to.equal('PAID');",
+        "});"
+      ] } }]
+    },
+    {
+      "name": "Xác nhận đã giao",
+      "request": {
+        "method": "PUT",
+        "url": "{{baseUrl}}/api/staff/orders/{{orderId}}/status",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\"status\":\"COMPLETED\"}" }
+      },
+      "event": [{ "listen": "test", "script": { "exec": [
+        "pm.test(\"Xác nhận đã giao\", () => {",
+        "  pm.response.to.have.status(200);",
+        "  const result = pm.response.json();",
+        "  pm.expect(result.status).to.equal('COMPLETED');",
+        "  pm.expect(result.customStatus).to.equal('COMPLETED');",
+        "});"
+      ] } }]
+    },
+    {
+      "name": "Đăng nhập Customer để xem bàn giao",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/auth/login",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\"email\":\"{{customerEmail}}\",\"password\":\"{{customerPassword}}\"}" }
+      },
+      "event": [{ "listen": "test", "script": { "exec": [
+        "pm.test(\"Đăng nhập Customer để xem bàn giao\", () => {",
+        "  pm.response.to.have.status(200);",
+        "});"
+      ] } }]
+    },
+    {
+      "name": "Đọc tiến độ giao hàng Custom",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/custom-requests/my/{{customId}}"
+      },
+      "event": [{ "listen": "test", "script": { "exec": [
+        "pm.test(\"Đọc tiến độ giao hàng Custom\", () => {",
+        "  pm.response.to.have.status(200);",
+        "  const result = pm.response.json();",
+        "  pm.expect(result.status).to.equal('COMPLETED');",
+        "  pm.expect(result.linkedOrder.status).to.equal('COMPLETED');",
+        "  pm.expect(result.linkedOrder.trackingCode).to.equal('KM-TEST-001');",
         "});"
       ] } }]
     }

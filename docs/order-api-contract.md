@@ -282,6 +282,8 @@ Body JSON bắt buộc, `status` là một giá trị `OrderStatus`:
 | `SHIPPING` | `COMPLETED` |
 | `COMPLETED`, `CANCELLED` | Trạng thái cuối |
 
+Đơn COD từ báo giá Custom bắt đầu ở `CONFIRMED` với tổng tiền bằng giá chốt, đã gồm phí giao. Staff và Customer không thể hủy đơn này. Staff không thể sửa số lượng. Chỉ được chuyển đơn sang `SHIPPING` sau khi Custom ở `READY_TO_SHIP`. Request cập nhật trạng thái có thể gửi `trackingCode` (tối đa 100 ký tự) khi bắt đầu giao đơn Custom. Khi đang giao, Staff xác nhận đã thu COD rồi chuyển đơn sang `COMPLETED`. Trạng thái Custom được cập nhật cùng giao dịch. Chi tiết đơn trả thêm `customRequestId` và `trackingCode`. Chi tiết Staff có thêm `customStatus`. Giá các dòng linh kiện Custom tham chiếu bản chụp lúc gửi yêu cầu. Số tiền thu lấy từ `totalAmount`.
+
 Khi hủy, hoàn tồn từng dòng, kể cả sản phẩm đã ẩn, trong cùng transaction với chuyển trạng thái. Đơn `NEW` hoặc `CONFIRMED` đã `PAID` trả `409 PAYMENT_NOT_EDITABLE` khi yêu cầu hủy. Các chuyển đổi khác ngoài bảng trả `409 INVALID_TRANSITION`, kể cả gửi lại cùng trạng thái. Giá trị enum hoặc body sai trả `400 VALIDATION_ERROR`. Thành công trả `200 OK` với chi tiết đơn và `status` mới.
 
 Ví dụ response khi yêu cầu hủy đơn `CONFIRMED` đã thanh toán:

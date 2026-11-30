@@ -13,6 +13,7 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.annotation.Transactional;
@@ -30,6 +31,7 @@ import vn.edu.iuh.keymech.repository.ProductRepository;
 import vn.edu.iuh.keymech.repository.UserRepository;
 import vn.edu.iuh.keymech.security.AppUserDetails;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.anonymous;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
@@ -166,17 +168,98 @@ class PostUiApiIntegrationTests {
                 .andExpect(jsonPath("$.status").value("QUOTED"));
         mvc.perform(put(mine + "/accept").with(customer).contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                            {"quotedPrice":1250000}
+                            {"quotedPrice":1250000,"receiverName":"Khách kiểm thử","receiverPhone":"0900000000","shippingAddress":"12 Đường Kiểm Thử"}
                             """))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.error").value("QUOTE_CHANGED"));
         mvc.perform(put(mine + "/accept").with(customer).contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                            {"quotedPrice":1300000}
+                            {"quotedPrice":1300000,"receiverName":"Khách kiểm thử","receiverPhone":"0900000000","shippingAddress":"12 Đường Kiểm Thử"}
                             """))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("ACCEPTED"))
+                .andExpect(jsonPath("$.linkedOrder.status").value("CONFIRMED"))
                 .andExpect(jsonPath("$.history[0].toStatus").value("ACCEPTED"));
+    }
+
+    @Test
+    @DisplayName("A-07: chốt một đơn COD, chỉ cho giao sau khi lắp và bàn giao sau khi thu tiền")
+    void customDeliveryUsesLinkedOrder() throws Exception {
+        BuildFixture parts = buildFixture(false);
+        var created = mvc.perform(post("/api/custom-requests").with(customer).contentType(MediaType.APPLICATION_JSON)
+                .content(parts.payload(parts.stabilizer().getId())))
+            .andExpect(status().isCreated()).andReturn();
+        Number id = JsonPath.read(created.getResponse().getContentAsString(), "$.id");
+        String mine = "/api/custom-requests/my/" + id;
+        String assigned = "/api/staff/custom-requests/" + id;
+        mvc.perform(put(assigned + "/quote").with(staff).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"quotedPrice\":1890000}")).andExpect(status().isOk());
+        updateStatus(assigned, staff, "{\"status\":\"QUOTED\"}", 200);
+        mvc.perform(put(mine + "/accept").with(customer).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"quotedPrice\":1890000}")).andExpect(status().isBadRequest());
+
+        String accept = """
+            {"quotedPrice":1890000,"receiverName":"Khách kiểm thử","receiverPhone":"0900000000",
+             "shippingAddress":"12 Đường Kiểm Thử"}
+            """;
+        mvc.perform(put(mine + "/accept").with(account(Role.CUSTOMER)).contentType(MediaType.APPLICATION_JSON)
+                .content(accept)).andExpect(status().isNotFound());
+        var accepted = mvc.perform(put(mine + "/accept").with(customer).contentType(MediaType.APPLICATION_JSON)
+                .content(accept)).andExpect(status().isOk()).andReturn();
+        Number orderId = JsonPath.read(accepted.getResponse().getContentAsString(), "$.linkedOrder.id");
+        mvc.perform(put(mine + "/accept").with(customer).contentType(MediaType.APPLICATION_JSON).content(accept))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.linkedOrder.id").value(orderId.intValue()));
+        entityManager.clear();
+        assertThat(products.findById(parts.switches().getId()).orElseThrow()
+                .getStockQuantity()).isEqualTo(7);
+        assertThat(products.findById(parts.stabilizer().getId()).orElseThrow()
+                .getStockQuantity()).isEqualTo(9);
+
+        String customerOrder = "/api/orders/my/" + orderId;
+        String staffOrder = "/api/staff/orders/" + orderId;
+        mvc.perform(get("/api/orders/my").with(customer)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.content.length()").value(1))
+            .andExpect(jsonPath("$.content[0].id").value(orderId.intValue()));
+        var detail = mvc.perform(get(customerOrder).with(customer)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.totalAmount").value(1890000))
+            .andExpect(jsonPath("$.receiverPhone").value("0900000000"))
+            .andExpect(jsonPath("$.paymentMethod").value("COD"))
+            .andExpect(jsonPath("$.canCancel").value(false)).andReturn();
+        Number itemId = JsonPath.read(detail.getResponse().getContentAsString(), "$.items[0].id");
+        mvc.perform(put(staffOrder + "/items/" + itemId).with(staff).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"quantity\":2}")).andExpect(status().isConflict())
+            .andExpect(jsonPath("$.error").value("ORDER_NOT_EDITABLE"));
+        mvc.perform(put(customerOrder + "/cancel").with(customer)).andExpect(status().isConflict());
+        mvc.perform(put(mine + "/decline").with(customer).contentType(MediaType.APPLICATION_JSON)
+            .content("{}")).andExpect(status().isConflict());
+        updateStatus(staffOrder, staff, "{\"status\":\"CANCELLED\"}", 409)
+            .andExpect(jsonPath("$.error").value("ORDER_NOT_CANCELLABLE"));
+        updateStatus(staffOrder, staff, "{\"status\":\"SHIPPING\"}", 409)
+            .andExpect(jsonPath("$.error").value("CUSTOM_NOT_READY"));
+        updateStatus(assigned, staff, "{\"status\":\"CANCELLED\"}", 409);
+        updateStatus(assigned, staff, "{\"status\":\"IN_PROGRESS\"}", 200);
+        updateStatus(assigned, staff, "{\"status\":\"CANCELLED\"}", 409);
+        updateStatus(assigned, staff, "{\"status\":\"COMPLETED\"}", 409);
+        updateStatus(assigned, staff, "{\"status\":\"READY_TO_SHIP\"}", 200);
+        updateStatus(assigned, staff, "{\"status\":\"COMPLETED\"}", 409);
+        updateStatus(staffOrder, staff, "{\"status\":\"SHIPPING\",\"trackingCode\":\"KM-TEST-1\"}", 200)
+            .andExpect(jsonPath("$.trackingCode").value("KM-TEST-1"));
+        updateStatus(staffOrder, staff, "{\"status\":\"COMPLETED\"}", 409)
+            .andExpect(jsonPath("$.error").value("PAYMENT_REQUIRED"));
+        mvc.perform(put(staffOrder + "/payment").with(staff).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"paymentStatus\":\"PAID\"}")).andExpect(status().isOk());
+        updateStatus(staffOrder, staff, "{\"status\":\"COMPLETED\"}", 200)
+            .andExpect(jsonPath("$.customStatus").value("COMPLETED"));
+        mvc.perform(get(mine).with(customer)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.history[0].toStatus").value("COMPLETED"))
+            .andExpect(jsonPath("$.linkedOrder.trackingCode").value("KM-TEST-1"))
+            .andExpect(jsonPath("$.linkedOrder.status").value("COMPLETED"));
+    }
+
+    private ResultActions updateStatus(
+            String path, RequestPostProcessor actor, String body, int expected) throws Exception {
+        return mvc.perform(put(path + "/status").with(actor).contentType(MediaType.APPLICATION_JSON).content(body))
+            .andExpect(status().is(expected));
     }
 
     @Test

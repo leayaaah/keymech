@@ -161,8 +161,14 @@ function OrderDetail({ id, success }) {
         </div>
       ) : (
         <p className="km-status-flow">
-          Mới → Đã xác nhận → Đang giao → Hoàn thành
+          {order.customRequestId ? 'Đã xác nhận → Đang giao → Đã bàn giao' : 'Mới → Đã xác nhận → Đang giao → Hoàn thành'}
         </p>
+      )}
+
+      {order.customRequestId && (
+        <Link className="km-auth-link" to={`/customer/custom-requests/${order.customRequestId}`}>
+          Xem tiến độ lắp ráp Custom
+        </Link>
       )}
 
       <section className="km-panel" style={{ padding: 'var(--space-6)' }}>
@@ -184,6 +190,12 @@ function OrderDetail({ id, success }) {
             <div className="km-field-hint">Địa chỉ giao hàng</div>
             <strong>{order.shippingAddress}</strong>
           </div>
+          {order.trackingCode && (
+            <div>
+              <div className="km-field-hint">Mã vận đơn</div>
+              <strong>{order.trackingCode}</strong>
+            </div>
+          )}
         </div>
       </section>
 
@@ -196,14 +208,14 @@ function OrderDetail({ id, success }) {
             <div>
               <strong>{item.productName}</strong>
               <div className="km-field-hint">
-                Đơn giá tại thời điểm mua: {formatVND(item.unitPrice)} × {item.quantity}
+                {order.customRequestId ? 'Đơn giá tham chiếu' : 'Đơn giá tại thời điểm mua'}: {formatVND(item.unitPrice)} × {item.quantity}
               </div>
             </div>
             <strong>{formatVND(item.lineTotal)}</strong>
           </div>
         ))}
         <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 'var(--text-xl)', fontWeight: 600, paddingTop: '8px' }}>
-          <span>Tổng thanh toán</span>
+          <span>{order.customRequestId ? 'Giá chốt gồm công lắp và phí giao' : 'Tổng thanh toán'}</span>
           <span>{formatVND(order.totalAmount)}</span>
         </div>
       </section>

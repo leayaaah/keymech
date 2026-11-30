@@ -275,7 +275,7 @@ class BankPaymentIntegrationTests {
         job.cancelExpiredOrders();
         assertThat(orderStatus()).isEqualTo("NEW");
         assertThat(stockQuantity()).isEqualTo(STOCK_BEFORE);
-        assertThatThrownBy(() -> staff.updateStatus(order.getId(), OrderStatus.CONFIRMED))
+        assertThatThrownBy(() -> staff.updateStatus(order.getId(), OrderStatus.CONFIRMED, null, 0L))
             .isInstanceOfSatisfying(BusinessException.class,
                 error -> assertThat(error.getCode()).isEqualTo("PAYMENT_REQUIRED"));
 

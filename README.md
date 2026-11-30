@@ -103,6 +103,8 @@ Staff và Admin đặt số lượng qua `PATCH /api/staff/products/{id}/stock` 
 
 Compose tự áp dụng `database/04-custom-request-components.sql` cho CSDL đã có schema cũ. Form chỉ hiển thị kit và linh kiện có đủ thông số tương thích. Nút “Hỏi về tương thích” mở chatbot với câu hỏi soạn sẵn để khách xem lại trước khi gửi.
 
+Khách chốt báo giá Custom và địa chỉ để tạo đơn COD. Giá chốt đã gồm phí giao. Staff đánh dấu hoàn tất lắp ráp trong yêu cầu, sau đó nhập mã vận đơn nếu có và cập nhật giao hàng tại màn hình đơn hàng. Compose tự áp dụng `database/07-custom-order-delivery.sql`; nếu chạy MariaDB ngoài Compose, áp dụng file này trước khi khởi động backend mới.
+
 Compose mặc định nạp seed demo `database/03-custom-components-dev.sql` cho môi trường local. Đặt `KEYMECH_SEED_DEMO=0` trong `.env` để bỏ qua seed. Xem [hợp đồng API, thông số sản phẩm và cách khởi tạo DB bằng Docker](docs/custom-request-components.md).
 
 ## Cấu trúc

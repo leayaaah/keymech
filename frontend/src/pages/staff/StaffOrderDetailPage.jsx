@@ -46,6 +46,7 @@ function OrderDetail({ id }) {
   const [reload, setReload] = useState(0);
   const [busy, setBusy] = useState(false);
   const [cancelModalOpen, setCancelModalOpen] = useState(false);
+  const [trackingCode, setTrackingCode] = useState('');
   const saving = useRef(false);
 
   useEffect(() => {
@@ -84,10 +85,7 @@ function OrderDetail({ id }) {
     } catch (error) {
       const status = error.response?.status;
       const body = error.response?.data;
-      const isPaidLock = status === 409 && body?.error === 'PAYMENT_NOT_EDITABLE';
-      const msg = isPaidLock
-        ? 'Đơn hàng đã thanh toán, không thể hủy hoặc sửa số lượng.'
-        : body?.message || 'Không thể cập nhật đơn hàng.';
+      const msg = body?.message || 'Không thể cập nhật đơn hàng.';
       setNotice({ error: true, message: msg });
       setCancelModalOpen(false);
       if (!status || status >= 500 || status === 409 || status === 404) {
@@ -114,14 +112,16 @@ function OrderDetail({ id }) {
     return <Loading message="Đang tải chi tiết đơn hàng..." />;
   }
 
-  const canEditItems =
+  const isCustom = order.customRequestId != null;
+  const canEditItems = !isCustom &&
     (order.status === 'NEW' || order.status === 'CONFIRMED') &&
     order.paymentStatus === 'UNPAID';
-  const canPay = order.status !== 'CANCELLED' && order.paymentStatus === 'UNPAID';
-  const canCancel =
-    (order.status === 'NEW' || order.status === 'CONFIRMED') &&
-    order.paymentStatus === 'UNPAID';
+  const canPay = order.status !== 'CANCELLED' && order.paymentStatus === 'UNPAID'
+    && (!isCustom || order.status === 'SHIPPING');
   const next = nextStatusMap[order.status];
+  const awaitsAssembly = isCustom && next === 'SHIPPING' && order.customStatus !== 'READY_TO_SHIP';
+  const awaitsCod = isCustom && next === 'COMPLETED' && order.paymentStatus !== 'PAID';
+  const canEnterTracking = isCustom && next === 'SHIPPING' && !awaitsAssembly;
 
   return (
     <>
@@ -148,19 +148,35 @@ function OrderDetail({ id }) {
 
       {/* Hành động */}
       <div className="km-panel" style={{ padding: 'var(--space-5)' }}>
+        {isCustom && (
+          <Link className="km-auth-link" to={`/staff/custom-requests/${order.customRequestId}`}>
+            Xem yêu cầu Custom
+          </Link>
+        )}
+        {awaitsAssembly && <p className="km-field-hint">Xác nhận hoàn tất lắp ráp trước khi giao.</p>}
+        {awaitsCod && <p className="km-field-hint">Xác nhận đã thu COD trước khi đánh dấu đã giao.</p>}
+        {canEnterTracking && (
+          <div className="km-field">
+            <label htmlFor="custom-tracking-code" className="km-label">Mã vận đơn (tùy chọn)</label>
+            <input id="custom-tracking-code" className="km-input" maxLength={100} disabled={busy}
+              value={trackingCode} onChange={(event) => setTrackingCode(event.target.value)} />
+          </div>
+        )}
         <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
           {next && (
             <button
               type="button"
               className="km-btn km-btn-primary"
-              disabled={busy}
-              onClick={() => update(() => staffOrderApi.updateStatus(id, next))}
+              disabled={busy || awaitsAssembly || awaitsCod}
+              onClick={() => update(() => staffOrderApi.updateStatus(
+                id, next, canEnterTracking ? trackingCode.trim() || undefined : undefined,
+              ))}
             >
               {next === 'CONFIRMED'
                 ? 'Xác nhận đơn'
                 : next === 'SHIPPING'
                   ? 'Bắt đầu giao'
-                  : 'Hoàn thành đơn'}
+                  : isCustom ? 'Xác nhận đã giao' : 'Hoàn thành đơn'}
             </button>
           )}
           {canPay && (
@@ -170,10 +186,10 @@ function OrderDetail({ id }) {
               disabled={busy}
               onClick={() => update(() => staffOrderApi.markPaid(id))}
             >
-              Xác nhận đã thanh toán
+              {isCustom ? 'Xác nhận đã thu COD' : 'Xác nhận đã thanh toán'}
             </button>
           )}
-          {canCancel && (
+          {canEditItems && (
             <button
               type="button"
               className="km-btn km-btn-danger"
@@ -203,6 +219,7 @@ function OrderDetail({ id }) {
             <strong>{order.receiverName}</strong> • {order.receiverPhone}
           </div>
           <div>{order.shippingAddress}</div>
+          {order.trackingCode && <div>Mã vận đơn {order.trackingCode}</div>}
         </section>
       </div>
 
@@ -212,16 +229,16 @@ function OrderDetail({ id }) {
           <thead role="rowgroup">
             <tr role="row">
               <th scope="col" role="columnheader">Sản phẩm</th>
-              <th scope="col" role="columnheader">Đơn giá</th>
+              <th scope="col" role="columnheader">{isCustom ? 'Đơn giá tham chiếu' : 'Đơn giá'}</th>
               <th scope="col" role="columnheader">Số lượng</th>
-              <th scope="col" role="columnheader">Thành tiền</th>
+              <th scope="col" role="columnheader">{isCustom ? 'Tạm tính linh kiện' : 'Thành tiền'}</th>
             </tr>
           </thead>
           <tbody role="rowgroup">
             {(order.items ?? []).map((item) => (
               <tr role="row" key={item.id}>
                 <td role="cell" data-label="Sản phẩm">{item.productName}</td>
-                <td role="cell" data-label="Đơn giá">{formatVND(item.unitPrice)}</td>
+                <td role="cell" data-label={isCustom ? 'Đơn giá tham chiếu' : 'Đơn giá'}>{formatVND(item.unitPrice)}</td>
                 <td role="cell" data-label="Số lượng">
                   {canEditItems ? (
                     <form
@@ -249,7 +266,7 @@ function OrderDetail({ id }) {
                     item.quantity
                   )}
                 </td>
-                <td role="cell" data-label="Thành tiền">
+                <td role="cell" data-label={isCustom ? 'Tạm tính linh kiện' : 'Thành tiền'}>
                   <strong>{formatVND(item.lineTotal)}</strong>
                 </td>
               </tr>
@@ -259,7 +276,7 @@ function OrderDetail({ id }) {
       </div>
 
       <div style={{ textAlign: 'right', fontSize: 'var(--text-2xl)', fontWeight: 600 }}>
-        Tổng cộng: {formatVND(order.totalAmount)}
+        {isCustom ? 'Giá chốt gồm công lắp và phí giao' : 'Tổng cộng'}: {formatVND(order.totalAmount)}
       </div>
 
       {/* Modal Xác nhận hủy đơn (Figma 3:109) */}

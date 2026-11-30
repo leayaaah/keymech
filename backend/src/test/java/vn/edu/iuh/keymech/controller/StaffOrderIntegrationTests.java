@@ -43,6 +43,7 @@ class StaffOrderIntegrationTests {
 
     private MockMvc mvc;
     private User customer;
+    private AppUserDetails staff;
     private Product product;
     private String unique;
 
@@ -56,6 +57,13 @@ class StaffOrderIntegrationTests {
         customer.setPassword("test-only");
         customer.setRole(Role.CUSTOMER);
         entityManager.persist(customer);
+        User staffUser = new User();
+        staffUser.setFullName("Staff " + unique);
+        staffUser.setEmail("staff-" + unique + "@example.test");
+        staffUser.setPassword("test-only");
+        staffUser.setRole(Role.STAFF);
+        entityManager.persist(staffUser);
+        staff = new AppUserDetails(staffUser);
         Category category = new Category();
         category.setName("Category " + unique);
         category.setSlug(unique);
@@ -275,7 +283,7 @@ class StaffOrderIntegrationTests {
     private org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder change(
             long id, String action, String body) {
         return put("/api/staff/orders/{id}/{action}", id, action)
-            .with(user("staff").roles("STAFF")).contentType(MediaType.APPLICATION_JSON).content(body);
+            .with(user(staff)).contentType(MediaType.APPLICATION_JSON).content(body);
     }
 
     private org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder update(

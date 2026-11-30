@@ -1,8 +1,10 @@
 package vn.edu.iuh.keymech.controller;
 
+import jakarta.validation.Valid;
 import java.time.LocalDate;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -18,6 +20,7 @@ import vn.edu.iuh.keymech.dto.UpdateOrderItemQuantityRequest;
 import vn.edu.iuh.keymech.exception.BusinessException;
 import vn.edu.iuh.keymech.model.enums.OrderStatus;
 import vn.edu.iuh.keymech.model.enums.PaymentStatus;
+import vn.edu.iuh.keymech.security.AppUserDetails;
 import vn.edu.iuh.keymech.service.StaffOrderService;
 
 @RestController
@@ -61,9 +64,11 @@ public class StaffOrderController {
     }
 
     @PutMapping("/{id}/status")
-    public StaffOrderResponse updateStatus(@PathVariable long id, @RequestBody StaffOrderUpdateRequest.Status request) {
+    public StaffOrderResponse updateStatus(@PathVariable long id, @AuthenticationPrincipal AppUserDetails staff,
+                                           @Valid @RequestBody StaffOrderUpdateRequest.Status request) {
         validateId(id, "Mã đơn hàng");
-        return orders.updateStatus(id, parseStatus(request.status(), OrderStatus.class, "Trạng thái đơn hàng"));
+        return orders.updateStatus(id, parseStatus(request.status(), OrderStatus.class, "Trạng thái đơn hàng"),
+                request.trackingCode(), staff.getId());
     }
 
     @PutMapping("/{id}/payment")

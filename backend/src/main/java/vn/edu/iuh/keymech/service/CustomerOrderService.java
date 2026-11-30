@@ -89,6 +89,7 @@ public class CustomerOrderService {
             order.getPaymentStatus(), order.getStatus(), order.getTotalAmount(),
             OrderLineResponse.fromItems(order.getItems()),
             OrderCancellationService.remainingPaymentSeconds(order, LocalDateTime.now()),
-            OrderCancellationService.canCustomerCancel(order));
+            OrderCancellationService.canCustomerCancel(order),
+            order.getCustomRequest() == null ? null : order.getCustomRequest().getId(), order.getTrackingCode());
     }
 }
