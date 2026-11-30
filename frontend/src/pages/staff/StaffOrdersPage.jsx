@@ -9,6 +9,7 @@ import formatVND from '../../utils/formatVND';
 import { orderStatusLabels, paymentStatusLabels } from '../../utils/orderLabels';
 import '../../styles/auth.css';
 import '../../styles/portal.css';
+import './staffWorkspace.css';
 
 function statusBadgeClass(status) {
   if (status === 'COMPLETED') return 'km-badge km-badge--success';
@@ -25,17 +26,17 @@ export default function StaffOrdersPage() {
   const query = params.toString();
 
   return (
-    <>
-      <div className="km-portal-top">
+    <div className="km-staff-workspace km-staff-orders">
+      <header className="km-portal-top">
         <div>
           <h1 className="km-portal-title">Quản lý đơn hàng</h1>
           <p className="km-portal-subtitle">
             Tra cứu đơn hàng, xác nhận thanh toán, điều chỉnh số lượng và cập nhật tiến độ giao hàng.
           </p>
         </div>
-      </div>
+      </header>
       <OrdersList key={query} params={params} setParams={setParams} />
-    </>
+    </div>
   );
 }
 
@@ -113,12 +114,13 @@ function OrdersList({ params, setParams }) {
 
   return (
     <>
-      <div className="km-filter-bar" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 'var(--space-3)' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 'var(--space-3)' }}>
+      <div className="km-filter-bar km-staff-filters">
+        <div className="km-staff-filter-top">
           <div className="km-filter-pills" role="group" aria-label="Lọc theo trạng thái đơn hàng">
             <button
               type="button"
               className={`km-pill-btn ${status === '' ? 'active' : ''}`}
+              aria-pressed={status === ''}
               onClick={() => selectStatus('')}
             >
               Tất cả
@@ -128,6 +130,7 @@ function OrdersList({ params, setParams }) {
                 key={code}
                 type="button"
                 className={`km-pill-btn ${status === code ? 'active' : ''}`}
+                aria-pressed={status === code}
                 onClick={() => selectStatus(code)}
               >
                 {label}
@@ -136,15 +139,15 @@ function OrdersList({ params, setParams }) {
           </div>
           {result && (
             <span className="km-panel-meta">
-              Hiển thị {(result.content ?? []).length} đơn
+              {result.totalElements} đơn hàng
             </span>
           )}
         </div>
 
-        <form onSubmit={applyFilters} style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--space-3)', alignItems: 'flex-end' }}>
+        <form onSubmit={applyFilters} className="km-staff-order-filters">
           <input type="hidden" name="status" value={status} />
 
-          <div className="km-field">
+          <div className="km-field km-staff-search-field">
             <label htmlFor="staff-order-kw" className="km-label">
               Mã đơn, họ tên hoặc email
             </label>
@@ -153,7 +156,7 @@ function OrdersList({ params, setParams }) {
               name="keyword"
               className="km-input"
               defaultValue={keyword}
-              placeholder="ORD-..."
+              placeholder="Nhập mã đơn, họ tên hoặc email..."
             />
           </div>
 
@@ -171,7 +174,7 @@ function OrdersList({ params, setParams }) {
             <input id="staff-order-to" name="toDate" type="date" className="km-input" defaultValue={toDate} />
           </div>
 
-          <div style={{ display: 'flex', gap: '8px' }}>
+          <div className="km-staff-actions">
             <button type="submit" className="km-btn km-btn-primary">
               Tìm đơn
             </button>
@@ -210,7 +213,7 @@ function OrdersList({ params, setParams }) {
         <EmptyState title="Không tìm thấy đơn hàng nào" />
       ) : (
         <>
-          <div className="km-table-wrap">
+          <div className="km-table-wrap km-staff-order-list">
             <table className="km-table" role="table">
               <thead role="rowgroup">
                 <tr role="row">
@@ -254,7 +257,7 @@ function OrdersList({ params, setParams }) {
                         to={{ pathname: `/staff/orders/${order.id}`, search: params.toString() }}
                         className="km-btn km-btn-soft km-btn-sm"
                       >
-                        Chi tiết
+                        Xem chi tiết
                       </Link>
                     </td>
                   </tr>
@@ -268,22 +271,22 @@ function OrdersList({ params, setParams }) {
               <nav className="km-pagination" aria-label="Phân trang đơn hàng">
                 <button
                   type="button"
-                  className="km-page-btn"
+                  className="km-btn km-btn-soft km-btn-sm"
                   disabled={result.page === 0}
                   onClick={() => goToPage(result.page - 1)}
                 >
-                  ‹
+                  Trang trước
                 </button>
                 <span style={{ padding: '0 8px', fontSize: 'var(--text-sm)' }}>
                   Trang {result.page + 1} / {result.totalPages || 1}
                 </span>
                 <button
                   type="button"
-                  className="km-page-btn"
+                  className="km-btn km-btn-soft km-btn-sm"
                   disabled={result.page + 1 >= result.totalPages}
                   onClick={() => goToPage(result.page + 1)}
                 >
-                  ›
+                  Trang sau
                 </button>
               </nav>
             </div>

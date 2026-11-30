@@ -61,7 +61,7 @@ export function StaffLayout() {
               </NavLink>
               {isAdmin && (
                 <NavLink to="/admin" className="km-portal-nav-link">
-                  <span>Sang khu Admin →</span>
+                  <span>Sang khu Admin</span>
                 </NavLink>
               )}
             </nav>
