@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import vn.edu.iuh.keymech.model.CustomRequest;
 import vn.edu.iuh.keymech.model.CustomRequestComponent;
@@ -24,6 +25,12 @@ public record CustomRequestResponse(
 
     public static CustomRequestResponse from(CustomRequest request, List<CustomRequestHistory> history,
                                              boolean staffView, boolean includeComponents) {
+        return from(request, history, staffView, includeComponents, Map.of());
+    }
+
+    public static CustomRequestResponse from(CustomRequest request, List<CustomRequestHistory> history,
+                                             boolean staffView, boolean includeComponents,
+                                             Map<Long, String> imageUrls) {
         boolean showQuote = staffView || PUBLISHED_STATUSES.contains(request.getStatus());
         String[] switchParts = request.getSwitchType().split(SWITCH_SEPARATOR, 2);
         String quoteNote = history.stream()
@@ -37,12 +44,14 @@ public record CustomRequestResponse(
                 showQuote ? quoteNote : null, request.getCreatedAt(),
                 history.stream().filter(entry -> entry.getOldStatus() != entry.getNewStatus()).map(History::from).toList(),
                 includeComponents ? request.getComponents().stream()
-                        .sorted(Comparator.comparing(CustomRequestComponent::slot)).map(Component::from).toList() : List.of());
+                        .sorted(Comparator.comparing(CustomRequestComponent::slot))
+                        .map(part -> Component.from(part, imageUrls.get(part.productId()))).toList() : List.of());
     }
 
-    public record Component(CustomRequestComponent.Slot slot, Long productId, String name, int quantity, BigDecimal unitPrice) {
-        private static Component from(CustomRequestComponent part) {
-            return new Component(part.slot(), part.productId(), part.name(), part.quantity(), part.unitPrice());
+    public record Component(CustomRequestComponent.Slot slot, Long productId, String name, int quantity,
+                            BigDecimal unitPrice, String imageUrl) {
+        private static Component from(CustomRequestComponent part, String imageUrl) {
+            return new Component(part.slot(), part.productId(), part.name(), part.quantity(), part.unitPrice(), imageUrl);
         }
     }
 

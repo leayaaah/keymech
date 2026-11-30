@@ -6,11 +6,13 @@ import Loading from '../../components/Loading';
 import EmptyState from '../../components/EmptyState';
 import ErrorState from '../../components/ErrorState';
 import PageNavigation from '../../components/PageNavigation';
+import ProductThumbnail from '../../components/ProductThumbnail';
 import formatVND from '../../utils/formatVND';
 import { getFeatureErrorMessage } from '../../utils/apiError';
 import { toast } from '../../utils/toast';
 import '../../styles/auth.css';
 import '../../styles/portal.css';
+import './staffWorkspace.css';
 
 /**
  * Trang Quản lý sản phẩm (Figma frames 3:105 Staff, 3:3832 & 3:6352 Admin).
@@ -74,48 +76,73 @@ export function StaffProductsPage() {
   };
 
   return (
-    <>
-      <div className="km-portal-top">
+    <div className="km-staff-workspace km-staff-products">
+      <header className="km-portal-top">
         <div>
           <h1 className="km-portal-title">
             {isAdmin ? 'Quản lý sản phẩm · Quản trị viên' : 'Quản lý sản phẩm'}
           </h1>
-          <p className="km-auth-subtitle">
+          <p className="km-portal-subtitle">
             Xem toàn bộ sản phẩm (kể cả đã ẩn), cập nhật thông tin và tồn kho.
           </p>
         </div>
         <Link to="/staff/products/new" className="km-btn km-btn-primary">
           + Thêm sản phẩm
         </Link>
-      </div>
+      </header>
 
-      <form
-        className="km-filter-bar"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (page === 0 && appliedKw === keyword.trim()) return;
-          setLoading(true);
-          setPage(0);
-          setAppliedKw(keyword.trim());
-        }}
-      >
-        <div className="km-field">
-          <label htmlFor="staff-prod-kw" className="km-label">
-            Tìm kiếm sản phẩm
-          </label>
+      <div className="km-filter-bar km-staff-product-filters" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (page === 0 && appliedKw === keyword.trim()) return;
+            setLoading(true);
+            setPage(0);
+            setAppliedKw(keyword.trim());
+          }}
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 'var(--space-2)',
+            flex: '1 1 240px',
+            maxWidth: '480px',
+            width: '100%',
+            minWidth: 0,
+            flexWrap: 'wrap',
+          }}
+        >
           <input
             id="staff-prod-kw"
-            type="text"
+            type="search"
+            aria-label="Tìm kiếm sản phẩm"
             className="km-input"
+            style={{ minWidth: 0, flex: '1 1 200px' }}
             placeholder="Tên sản phẩm hoặc thương hiệu..."
             value={keyword}
             onChange={(e) => setKeyword(e.target.value)}
           />
-        </div>
-        <button type="submit" className="km-btn km-btn-primary">
-          Tìm kiếm
-        </button>
-      </form>
+          <button type="submit" className="km-btn km-btn-primary">
+            Tìm kiếm
+          </button>
+          {appliedKw && (
+            <button
+              type="button"
+              className="km-btn km-btn-soft"
+              onClick={() => {
+                setKeyword('');
+                setLoading(true);
+                setPage(0);
+                setAppliedKw('');
+              }}
+            >
+              Xóa lọc
+            </button>
+          )}
+        </form>
+        <span className="km-panel-meta">
+          {loading ? 'Đang tải...' : `Hiển thị ${products.length} sản phẩm`}
+        </span>
+      </div>
 
       {loading ? (
         <Loading message="Đang tải danh sách sản phẩm..." />
@@ -132,7 +159,7 @@ export function StaffProductsPage() {
       ) : products.length === 0 ? (
         <EmptyState title="Không tìm thấy sản phẩm" />
       ) : (
-        <div className="km-table-wrap">
+        <div className="km-table-wrap km-staff-product-list">
           <table className="km-table" role="table">
             <thead role="rowgroup">
               <tr role="row">
@@ -148,35 +175,47 @@ export function StaffProductsPage() {
               {products.map((p) => (
                 <tr role="row" key={p.id}>
                   <td role="cell" data-label="Sản phẩm">
-                    <strong>{p.name}</strong>
-                    <div className="km-field-hint">
-                      {[p.categoryName, p.layout, p.switchType].filter(Boolean).join(' • ')}
+                    <div className="km-staff-product-cell">
+                      <ProductThumbnail src={p.imageUrl} name={p.name} />
+                      <div>
+                        <strong>{p.name}</strong>
+                        <div className="km-field-hint">
+                          {[p.categoryName, p.layout, p.switchType].filter(Boolean).join(' · ')}
+                        </div>
+                      </div>
                     </div>
                   </td>
                   <td role="cell" data-label="Thương hiệu">{p.brand}</td>
                   <td role="cell" data-label="Giá bán">{formatVND(p.price)}</td>
-                  <td role="cell" data-label="Tồn kho">{p.stockQuantity}</td>
-                  <td role="cell" data-label="Trạng thái">
-                    <span className={p.status === 'ACTIVE' ? 'km-badge km-badge--success' : 'km-badge km-badge--neutral'}>
-                      {p.status === 'ACTIVE' ? 'Đang hiện' : 'Đã ẩn'}
+                  <td role="cell" data-label="Tồn kho">
+                    <span className={p.stockQuantity ? 'km-badge km-badge--info' : 'km-badge km-badge--danger'}>
+                      {p.stockQuantity ? `${p.stockQuantity} sản phẩm` : 'Hết hàng (0)'}
                     </span>
                   </td>
+                  <td role="cell" data-label="Trạng thái">
+                    {isAdmin ? (
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={p.status === 'ACTIVE'}
+                        aria-label={`Hiển thị ${p.name}`}
+                        className="km-staff-product-switch"
+                        disabled={togglingId === p.id}
+                        onClick={() => handleToggleVisibility(p)}
+                      >
+                        <span aria-hidden="true" />
+                        {p.status === 'ACTIVE' ? 'Đang hiện' : 'Đã ẩn'}
+                      </button>
+                    ) : (
+                      <span className={p.status === 'ACTIVE' ? 'km-badge km-badge--success' : 'km-badge km-badge--neutral'}>
+                        {p.status === 'ACTIVE' ? 'Đang hiện' : 'Đã ẩn'}
+                      </span>
+                    )}
+                  </td>
                   <td role="cell" data-label="Thao tác">
-                    <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                      <Link to={`/staff/products/${p.id}/edit`} className="km-btn km-btn-soft km-btn-sm">
-                        Sửa
-                      </Link>
-                      {isAdmin && (
-                        <button
-                          type="button"
-                          className={`km-btn km-btn-sm ${p.status === 'ACTIVE' ? 'km-btn-danger' : 'km-btn-primary'}`}
-                          disabled={togglingId === p.id}
-                          onClick={() => handleToggleVisibility(p)}
-                        >
-                          {p.status === 'ACTIVE' ? 'Ẩn' : 'Hiện'}
-                        </button>
-                      )}
-                    </div>
+                    <Link to={`/staff/products/${p.id}/edit`} className="km-btn km-btn-soft km-btn-sm">
+                      Chỉnh sửa
+                    </Link>
                   </td>
                 </tr>
               ))}
@@ -192,7 +231,7 @@ export function StaffProductsPage() {
           }}
         />
       )}
-    </>
+    </div>
   );
 }
 

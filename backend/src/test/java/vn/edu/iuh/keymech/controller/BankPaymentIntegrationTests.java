@@ -127,6 +127,24 @@ class BankPaymentIntegrationTests {
     }
 
     @Test
+    void orderHistoryShowsImageForPreviouslyPurchasedHiddenProduct() throws Exception {
+        String imageUrl = "/uploads/order-preview.webp";
+        jdbc.update("UPDATE products SET image_url = ?, status = 'HIDDEN' WHERE id = ?", imageUrl, productId);
+        var owner = user(new AppUserDetails(customer));
+
+        mvc.perform(get("/api/orders/my").with(owner))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.content[0].previewItem.productName").value(prefix))
+            .andExpect(jsonPath("$.content[0].previewItem.imageUrl").value(imageUrl));
+        mvc.perform(get("/api/orders/my/{id}", order.getId()).with(owner))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.items[0].imageUrl").value(imageUrl));
+        mvc.perform(get("/api/staff/orders/{id}", order.getId()).with(user("staff").roles("STAFF")))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.items[0].imageUrl").value(imageUrl));
+    }
+
+    @Test
     void tcVietQr01_rejectedEventsAreCommitted() {
         Order cod = tx.execute(transaction -> order("COD", PaymentMethod.COD, OrderStatus.NEW));
         Order cancelled = tx.execute(transaction -> order("CANCEL", PaymentMethod.BANK_TRANSFER, OrderStatus.CANCELLED));

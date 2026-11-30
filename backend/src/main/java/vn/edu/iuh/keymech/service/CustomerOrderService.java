@@ -1,7 +1,10 @@
 package vn.edu.iuh.keymech.service;
 
 import java.time.LocalDateTime;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -17,6 +20,7 @@ import vn.edu.iuh.keymech.exception.BusinessException;
 import vn.edu.iuh.keymech.exception.ResourceNotFoundException;
 import vn.edu.iuh.keymech.model.Order;
 import vn.edu.iuh.keymech.model.enums.OrderStatus;
+import vn.edu.iuh.keymech.repository.OrderItemRepository;
 import vn.edu.iuh.keymech.repository.OrderRepository;
 
 @Service
@@ -26,10 +30,12 @@ public class CustomerOrderService {
 
     private final OrderRepository orders;
     private final OrderCancellationService cancellations;
+    private final OrderItemRepository orderItems;
 
-    public CustomerOrderService(OrderRepository orders, OrderCancellationService cancellations) {
+    public CustomerOrderService(OrderRepository orders, OrderCancellationService cancellations, OrderItemRepository orderItems) {
         this.orders = orders;
         this.cancellations = cancellations;
+        this.orderItems = orderItems;
     }
 
     @Transactional(readOnly = true)
@@ -42,9 +48,18 @@ public class CustomerOrderService {
         if (pageable.getOffset() > Integer.MAX_VALUE) {
             return PageResponse.of(new PageImpl<>(List.of(), pageable, orders.countByUserId(userId)));
         }
-        return PageResponse.of(orders.findByUserId(userId, pageable).map(order ->
+        Page<Order> orderPage = orders.findByUserId(userId, pageable);
+        Map<Long, CustomerOrderResponse.PreviewItem> previews = new HashMap<>();
+        if (orderPage.hasContent()) {
+            var orderIds = orderPage.getContent().stream().map(Order::getId).toList();
+            for (var item : orderItems.findOrderPreviews(orderIds)) {
+                previews.put(item.getOrderId(), new CustomerOrderResponse.PreviewItem(item.getProductName(), item.getImageUrl()));
+            }
+        }
+        return PageResponse.of(orderPage.map(order ->
             new CustomerOrderResponse.Summary(order.getId(), order.getOrderCode(), order.getOrderDate(),
-                order.getStatus(), order.getPaymentMethod(), order.getPaymentStatus(), order.getTotalAmount())));
+                order.getStatus(), order.getPaymentMethod(), order.getPaymentStatus(), order.getTotalAmount(),
+                previews.get(order.getId()))));
     }
 
     @Transactional(readOnly = true)

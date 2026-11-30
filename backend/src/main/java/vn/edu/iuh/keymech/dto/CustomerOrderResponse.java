@@ -18,6 +18,9 @@ public record CustomerOrderResponse(
     public record Summary(
         Long id, String orderCode,
         @JsonFormat(pattern = "uuuu-MM-dd'T'HH:mm:ss") LocalDateTime orderDate,
-        OrderStatus status, PaymentMethod paymentMethod, PaymentStatus paymentStatus, BigDecimal totalAmount
+        OrderStatus status, PaymentMethod paymentMethod, PaymentStatus paymentStatus, BigDecimal totalAmount,
+        PreviewItem previewItem
     ) {}
+
+    public record PreviewItem(String productName, String imageUrl) {}
 }

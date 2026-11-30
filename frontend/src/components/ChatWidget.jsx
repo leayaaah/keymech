@@ -35,11 +35,11 @@ function ChatProductRecommendations({ message, addingMessage, onAdd, onOpenProdu
             {product.name}
           </div>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '12px' }}>
-            <strong style={{ color: 'var(--color-primary)' }}>
+            <strong className="km-tabular" style={{ color: 'var(--color-primary)' }}>
               {formatVND(product.price)}{product.quantity > 1 ? ` × ${product.quantity}` : ''}
             </strong>
-            <span style={{ color: product.inStock ? 'var(--color-success)' : 'var(--color-danger)' }}>
-              {product.inStock ? 'Còn hàng' : 'Hết hàng'}
+            <span style={{ color: product.inStock ? 'var(--color-success)' : 'var(--color-danger)', fontWeight: 600 }}>
+              {product.inStock ? 'Còn hàng →' : 'Hết hàng'}
             </span>
           </div>
         </Link>
@@ -257,9 +257,21 @@ export function ChatWidget() {
       {open && (
         <aside className="km-chat-panel" aria-label="Tư vấn KeyMech">
           <div className="km-chat-header">
-            <div>
-              <strong>Tư vấn KeyMech</strong>
-              <div style={{ fontSize: '11px', opacity: 0.85 }}>Trợ lý tìm bàn phím & switch</div>
+            <div className="km-chat-header-title">
+              <span className="km-chat-avatar" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                  <path d="M12 8V4H8" strokeLinecap="round" strokeLinejoin="round" />
+                  <rect width="16" height="12" x="4" y="8" rx="2" />
+                  <path d="M2 14h2M20 14h2M15 13v2M9 13v2" strokeLinecap="round" />
+                </svg>
+              </span>
+              <div>
+                <strong>Tư vấn KeyMech</strong>
+                <div className="km-chat-status">
+                  <span className="km-chat-online-dot" aria-hidden="true" />
+                  <span>Trợ lý tìm bàn phím &amp; switch • Sẵn sàng</span>
+                </div>
+              </div>
             </div>
             <button
               type="button"

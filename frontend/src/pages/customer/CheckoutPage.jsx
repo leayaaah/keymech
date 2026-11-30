@@ -93,8 +93,34 @@ export default function CheckoutPage() {
 
   return (
     <div className="km-checkout">
-      <div className="km-steps-crumb">Giỏ hàng → Thanh toán → Hoàn tất</div>
+      <nav className="km-breadcrumb" aria-label="Breadcrumb">
+        <Link to="/">Trang chủ</Link>
+        <span aria-hidden="true">/</span>
+        <Link to="/cart">Giỏ hàng</Link>
+        <span aria-hidden="true">/</span>
+        <strong style={{ color: 'var(--color-primary)' }}>Thanh toán</strong>
+      </nav>
+
       <h1 className="km-page-title">Thanh toán</h1>
+
+      <ol className="km-stepper" aria-label="Tiến trình đặt hàng">
+        <li className="km-step km-step--done">
+          <span className="km-step-circle" aria-hidden="true">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+              <path d="M20 6 9 17l-5-5" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </span>
+          <span className="km-step-label">Giỏ hàng</span>
+        </li>
+        <li className="km-step km-step--active" aria-current="step">
+          <span className="km-step-circle" aria-hidden="true">2</span>
+          <span className="km-step-label">Thanh toán</span>
+        </li>
+        <li className="km-step km-step--pending">
+          <span className="km-step-circle" aria-hidden="true">3</span>
+          <span className="km-step-label">Hoàn tất</span>
+        </li>
+      </ol>
 
       {cartError ? (
         <ErrorState
@@ -118,7 +144,7 @@ export default function CheckoutPage() {
         <form className="km-checkout-grid" onSubmit={placeOrder} noValidate>
           {/* Thông tin giao hàng */}
           <div className="km-panel">
-            <h2>Thông tin giao hàng</h2>
+            <h2>1. Thông tin giao hàng</h2>
 
             <div className="km-field">
               <label htmlFor="receiverName" className="km-label">
@@ -177,7 +203,7 @@ export default function CheckoutPage() {
             </div>
 
             <h2 style={{ fontSize: 'var(--text-xl)', marginTop: 'var(--space-2)' }}>
-              Phương thức thanh toán
+              2. Phương thức thanh toán
             </h2>
 
             <label
@@ -191,7 +217,12 @@ export default function CheckoutPage() {
                 disabled={submitting}
                 onChange={() => setPaymentMethod('COD')}
               />
-              <span>COD — Thanh toán khi nhận hàng</span>
+              <div className="km-radio-card-body">
+                <span className="km-radio-card-title">COD — Thanh toán khi nhận hàng</span>
+                <span className="km-radio-card-desc">
+                  Kiểm tra hàng trước khi thanh toán cho đơn vị vận chuyển.
+                </span>
+              </div>
             </label>
 
             <label
@@ -205,7 +236,12 @@ export default function CheckoutPage() {
                 disabled={submitting}
                 onChange={() => setPaymentMethod('BANK_TRANSFER')}
               />
-              <span>Chuyển khoản ngân hàng</span>
+              <div className="km-radio-card-body">
+                <span className="km-radio-card-title">Chuyển khoản ngân hàng</span>
+                <span className="km-radio-card-desc">
+                  Xem mã VietQR và thông tin chuyển khoản sau khi đặt hàng.
+                </span>
+              </div>
             </label>
 
             {paymentMethod === 'BANK_TRANSFER' && (
@@ -245,16 +281,21 @@ export default function CheckoutPage() {
 
           {/* Tóm tắt đơn hàng (không có phí vận chuyển và thuế) */}
           <aside className="km-panel" aria-labelledby="checkout-summary">
-            <h2 id="checkout-summary" style={{ fontSize: '22px' }}>
-              Tóm tắt đơn hàng
-            </h2>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+              <h2 id="checkout-summary" style={{ fontSize: '22px' }}>
+                Tóm tắt đơn hàng
+              </h2>
+              <span className="km-badge km-badge--info">
+                {cart.items.length} sản phẩm
+              </span>
+            </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
               {cart.items.map((item) => (
                 <div key={item.productId} className="km-checkout-summary-item">
                   <div>
                     <div style={{ fontWeight: 600 }}>
-                      {item.name} × {item.quantity}
+                      {item.name} <span className="km-field-hint">× {item.quantity}</span>
                     </div>
                     {item.available === false && (
                       <div style={{ color: 'var(--color-danger)', fontSize: 'var(--text-xs)' }}>
@@ -262,18 +303,19 @@ export default function CheckoutPage() {
                       </div>
                     )}
                   </div>
-                  <strong>{formatVND(item.subtotal)}</strong>
+                  <strong className="km-tabular">{formatVND(item.subtotal)}</strong>
                 </div>
               ))}
             </div>
 
             <div className="km-summary-row">
               <span>Tạm tính</span>
-              <span>{formatVND(cart.totalAmount)}</span>
+              <span className="km-tabular">{formatVND(cart.totalAmount)}</span>
             </div>
 
-            <div style={{ fontSize: 'var(--text-2xl)', fontWeight: 600 }}>
-              Tổng: {formatVND(cart.totalAmount)}
+            <div className="km-spec-subtotal">
+              <span>Tổng thanh toán</span>
+              <strong className="km-tabular">{formatVND(cart.totalAmount)}</strong>
             </div>
 
             <button

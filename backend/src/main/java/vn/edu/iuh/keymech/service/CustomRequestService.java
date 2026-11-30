@@ -1,6 +1,7 @@
 package vn.edu.iuh.keymech.service;
 
 import java.math.BigDecimal;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -19,10 +20,13 @@ import vn.edu.iuh.keymech.dto.PageResponse;
 import vn.edu.iuh.keymech.exception.BusinessException;
 import vn.edu.iuh.keymech.exception.ResourceNotFoundException;
 import vn.edu.iuh.keymech.model.CustomRequest;
+import vn.edu.iuh.keymech.model.CustomRequestComponent;
 import vn.edu.iuh.keymech.model.CustomRequestHistory;
+import vn.edu.iuh.keymech.model.Product;
 import vn.edu.iuh.keymech.model.enums.CustomStatus;
 import vn.edu.iuh.keymech.repository.CustomRequestHistoryRepository;
 import vn.edu.iuh.keymech.repository.CustomRequestRepository;
+import vn.edu.iuh.keymech.repository.ProductRepository;
 import vn.edu.iuh.keymech.repository.UserRepository;
 
 import static vn.edu.iuh.keymech.model.enums.CustomStatus.*;
@@ -40,6 +44,7 @@ public class CustomRequestService {
     private final CustomRequestRepository requests;
     private final CustomRequestHistoryRepository history;
     private final UserRepository users;
+    private final ProductRepository products;
     private final CustomCatalogService catalog;
     private final ApplicationEventPublisher events;
 
@@ -53,7 +58,8 @@ public class CustomRequestService {
         request.setLayout(selection.layout());
         String switchPrefix = selection.switchType() + CustomRequestResponse.SWITCH_SEPARATOR;
         request.setSwitchType(switchPrefix + truncate(selection.switchName(), 80 - switchPrefix.length()));
-        if (!selection.caseMaterial().isBlank()) request.setCaseMaterial(truncate(selection.caseMaterial(), 20));
+        if (!selection.caseMaterial().isBlank())
+            request.setCaseMaterial(truncate(selection.caseMaterial(), 20));
         request.setKeycapSet(truncate(selection.keycapName(), 120));
         request.setHotSwap(selection.hotSwap());
         request.getComponents().addAll(selection.components());
@@ -84,7 +90,8 @@ public class CustomRequestService {
     @Transactional
     public CustomRequestResponse accept(long userId, long id, BigDecimal quotedPrice) {
         CustomRequest request = lockMine(id, userId);
-        if (request.getStatus() != QUOTED) throw invalidTransition();
+        if (request.getStatus() != QUOTED)
+            throw invalidTransition();
         if (request.getQuotedPrice() == null || request.getQuotedPrice().compareTo(quotedPrice) != 0) {
             throw new BusinessException("QUOTE_CHANGED", "Báo giá đã thay đổi. Vui lòng tải lại.");
         }
@@ -96,7 +103,8 @@ public class CustomRequestService {
     public CustomRequestResponse decline(long userId, long id, String note) {
         CustomRequest request = lockMine(id, userId);
         CustomStatus status = request.getStatus();
-        if (status != PENDING && status != QUOTED) throw invalidTransition();
+        if (status != PENDING && status != QUOTED)
+            throw invalidTransition();
         if (note == null || note.isBlank()) {
             note = status == QUOTED ? "Khách từ chối báo giá." : "Khách hủy yêu cầu.";
         }
@@ -108,7 +116,8 @@ public class CustomRequestService {
     public CustomRequestResponse quote(long id, long actorId, CustomRequestInput.Quote input) {
         CustomRequest request = requests.lockById(id).orElseThrow(this::notFound);
         CustomStatus status = request.getStatus();
-        if (status != PENDING && status != QUOTED) throw invalidTransition();
+        if (status != PENDING && status != QUOTED)
+            throw invalidTransition();
         request.setQuotedPrice(input.quotedPrice());
         // Ghi lần lưu báo giá vào lịch sử hiện có, giữ nguyên trạng thái.
         record(request, status, input.quoteNote(), actorId);
@@ -127,7 +136,8 @@ public class CustomRequestService {
 
     private void transition(CustomRequest request, CustomStatus next, String note, long actorId) {
         CustomStatus current = request.getStatus();
-        if (!TRANSITIONS.getOrDefault(current, Set.of()).contains(next)) throw invalidTransition();
+        if (!TRANSITIONS.getOrDefault(current, Set.of()).contains(next))
+            throw invalidTransition();
         if (next == QUOTED && request.getQuotedPrice() == null) {
             throw new BusinessException("QUOTE_REQUIRED", "Vui lòng nhập báo giá trước khi gửi cho khách hàng.");
         }
@@ -138,7 +148,7 @@ public class CustomRequestService {
         record(request, current, note, actorId);
         String staffNote = request.getUser().getId().equals(actorId) ? null : note;
         events.publishEvent(new EmailService.CustomStatusNotice(
-            request.getUser().getEmail(), request.getRequestCode(), next, staffNote));
+                request.getUser().getEmail(), request.getRequestCode(), next, staffNote));
     }
 
     private void record(CustomRequest request, CustomStatus previous, String note, long actorId) {
@@ -156,8 +166,21 @@ public class CustomRequestService {
     }
 
     private CustomRequestResponse detail(CustomRequest request, boolean staffView) {
+        List<Long> ids = request.getComponents().stream()
+                .map(CustomRequestComponent::productId)
+                .distinct()
+                .toList();
+        Map<Long, String> imageUrls = new HashMap<>();
+        if (!ids.isEmpty()) {
+            for (Product product : products.findAllById(ids)) {
+                if (product.getImageUrl() != null && !product.getImageUrl().isBlank()) {
+                    imageUrls.put(product.getId(), product.getImageUrl());
+                }
+            }
+        }
         return CustomRequestResponse.from(request,
-                history.findByCustomRequestIdOrderByChangedAtDescIdDesc(request.getId()), staffView, true);
+                history.findByCustomRequestIdOrderByChangedAtDescIdDesc(request.getId()),
+                staffView, true, imageUrls);
     }
 
     private PageResponse<CustomRequestResponse> summarize(Page<CustomRequest> page, boolean staffView) {
