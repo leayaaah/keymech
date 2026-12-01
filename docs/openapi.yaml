@@ -1,0 +1,3100 @@
+openapi: 3.1.0
+info:
+  title: KeyMech API
+  version: 0.0.1
+  description: |-
+    API HTTP của KeyMech, cửa hàng bàn phím cơ. Tài liệu bám theo controller, DTO và cấu hình phân quyền của backend.
+
+    - Gửi JSON UTF-8 trừ thao tác tạo và sửa sản phẩm dùng multipart/form-data.
+    - Đăng nhập trước bằng POST /api/auth/login, sau đó gửi lại cookie JSESSIONID. Giỏ Guest, lịch sử chat và mã đặt lại mật khẩu cũng gắn với phiên. Giữ phiên khi chạy các yêu cầu liên tiếp.
+    - Khi thử trong trình duyệt, dùng tài liệu API được phục vụ cùng origin với backend để trình duyệt tự gửi cookie phiên. Client HTTP và Postman có thể dùng cookie jar.
+    - Tiền tệ dùng VND. Ngày giờ cục bộ của ứng dụng không kèm độ lệch múi giờ.
+    - Lỗi nghiệp vụ có status, error, message và timestamp. Dùng status hoặc error để xử lý, vì nội dung thông báo có thể đổi.
+    - Tài liệu mô tả API hiện có. Xem README của repo để khởi chạy backend và xem các collection Postman trong docs để chạy kịch bản kiểm thử.
+servers:
+  - url: http://localhost:8080
+    description: Backend cục bộ
+tags:
+  - name: Tài khoản
+  - name: Danh mục công khai
+  - name: Giỏ hàng
+  - name: Đơn hàng Customer
+  - name: VietQR
+  - name: Custom Customer
+  - name: Custom Staff
+  - name: Đơn hàng Staff
+  - name: Quản lý sản phẩm
+  - name: Quản trị
+  - name: Chatbot
+paths:
+  /api/auth/login:
+    post:
+      tags:
+        - Tài khoản
+      summary: Đăng nhập
+      operationId: AuthLogin
+      description: Tạo hoặc đổi phiên đăng nhập và trả thông tin tài khoản. Giỏ Guest được giữ cho Customer
+        và xóa khi đăng nhập Staff hoặc Admin.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/LoginRequest'}
+            example:
+              email: khach@example.com
+              password: mat-khau-vi-du
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/UserResponse'}
+              example:
+                id: 42
+                fullName: Nguyễn Minh Anh
+                email: khach@example.com
+                phone: null
+                address: null
+                role: CUSTOMER
+                enabled: true
+          headers:
+            Set-Cookie:
+              description: Cookie JSESSIONID cho các yêu cầu tiếp theo.
+              schema: {type: string}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401':
+          description: 'Cần đăng nhập hoặc thông tin đăng nhập sai. Mã lỗi có thể gặp: `INVALID_CREDENTIALS`.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+              example:
+                status: 401
+                error: INVALID_CREDENTIALS
+                message: Email hoặc mật khẩu không đúng
+                timestamp: '2026-12-01T09:30:00'
+  /api/auth/logout:
+    post:
+      tags:
+        - Tài khoản
+      summary: Đăng xuất
+      operationId: AuthLogout
+      description: Hủy phiên hiện tại nếu có. Thành công trả 200 với body rỗng.
+      responses:
+        '200':
+          description: Thành công
+  /api/auth/register:
+    post:
+      tags:
+        - Tài khoản
+      summary: Đăng ký tài khoản Customer
+      operationId: AuthRegister
+      description: Dành cho Guest. Vai trò tài khoản mới luôn là CUSTOMER.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/RegisterRequest'}
+            example:
+              fullName: Nguyễn Minh Anh
+              email: khach@example.com
+              password: mat-khau-vi-du
+      responses:
+        '201':
+          description: Tạo thành công
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/UserResponse'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409':
+          description: 'Yêu cầu xung đột với trạng thái hiện tại. Mã lỗi có thể gặp: `EMAIL_EXISTS`.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+              example:
+                status: 409
+                error: EMAIL_EXISTS
+                message: Email đã được đăng ký
+                timestamp: '2026-12-01T09:30:00'
+  /api/auth/me:
+    get:
+      tags:
+        - Tài khoản
+      summary: Xem tài khoản đang đăng nhập
+      operationId: AuthMe
+      security:
+        - SessionCookie: []
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/UserResponse'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+  /api/auth/forgot-password:
+    post:
+      tags:
+        - Tài khoản
+      summary: Yêu cầu mã đặt lại mật khẩu
+      operationId: AuthForgotPassword
+      description: Thông báo chung cho cả email có và không có tài khoản. Dùng email đã đăng ký để nhận mã.
+        Mã được lưu theo phiên trong 10 phút. Nếu đạt giới hạn gửi cho email, hệ thống vẫn trả cùng thông báo.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ForgotPasswordRequest'}
+            example:
+              email: khach@example.com
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MessageResponse'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+  /api/auth/reset-password:
+    post:
+      tags:
+        - Tài khoản
+      summary: Đặt lại mật khẩu
+      operationId: AuthResetPassword
+      description: Gửi mã đã nhận cùng mật khẩu mới. Giữ cookie của phiên đã yêu cầu mã.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ResetPasswordRequest'}
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MessageResponse'}
+        '400':
+          description: 'Dữ liệu hoặc tham số không hợp lệ. Mã lỗi có thể gặp: `VALIDATION_ERROR`, `INVALID_CODE`.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+  /api/users/me/password:
+    put:
+      tags:
+        - Tài khoản
+      summary: Đổi mật khẩu Customer
+      operationId: UserMeChangePassword
+      description: Yêu cầu vai trò CUSTOMER. Cần cung cấp mật khẩu hiện tại.
+      security:
+        - SessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ChangePasswordRequest'}
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MessageResponse'}
+        '400':
+          description: 'Dữ liệu hoặc tham số không hợp lệ. Mã lỗi có thể gặp: `VALIDATION_ERROR`, `INVALID_PASSWORD`.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /api/users/me:
+    put:
+      tags:
+        - Tài khoản
+      summary: Cập nhật hồ sơ Customer
+      operationId: UserMeUpdateProfile
+      description: Yêu cầu vai trò CUSTOMER. Gửi các trường cần cập nhật.
+      security:
+        - SessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/UpdateProfileRequest'}
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/UserResponse'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409':
+          description: 'Yêu cầu xung đột với trạng thái hiện tại. Mã lỗi có thể gặp: `EMAIL_EXISTS`.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+              example:
+                status: 409
+                error: EMAIL_EXISTS
+                message: Email đã được đăng ký
+                timestamp: '2026-12-01T09:30:00'
+  /api/products:
+    get:
+      tags:
+        - Danh mục công khai
+      summary: Tìm và lọc sản phẩm
+      operationId: ProductList
+      description: Chỉ trả sản phẩm đang hiển thị thuộc danh mục đang hiển thị. Trang rỗng vẫn trả 200. Mỗi
+        trang có tối đa 12 sản phẩm.
+      parameters:
+        - name: categoryId
+          in: query
+          description: ID danh mục.
+          schema: {type: integer, format: int64}
+        - name: brand
+          in: query
+          description: Thương hiệu.
+          schema: {type: string}
+        - name: layout
+          in: query
+          description: Bố cục bàn phím.
+          schema: {type: string}
+        - name: minPrice
+          in: query
+          description: Giá tối thiểu, đơn vị VND.
+          schema: {type: number}
+        - name: maxPrice
+          in: query
+          description: Giá tối đa, đơn vị VND.
+          schema: {type: number}
+        - name: keyword
+          in: query
+          description: Từ khóa tìm sản phẩm.
+          schema: {type: string}
+        - name: sort
+          in: query
+          description: Hỗ trợ price-asc, price-desc, name-asc và name-desc. Mặc định hoặc giá trị khác sẽ sắp
+            theo ID tăng dần.
+          schema: {type: string}
+          example: price-asc
+        - name: page
+          in: query
+          description: Số trang từ 0. Giá trị âm được đưa về 0.
+          schema: {type: integer, format: int32, default: 0}
+        - name: size
+          in: query
+          description: Backend luôn dùng 12 sản phẩm mỗi trang.
+          schema: {type: integer, format: int32, default: 12}
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ProductsResponsePage'}
+              example:
+                content: []
+                page: 0
+                size: 12
+                totalElements: 0
+                totalPages: 0
+        '400': {$ref: '#/components/responses/BadRequest'}
+  /api/products/featured:
+    get:
+      tags:
+        - Danh mục công khai
+      summary: Liệt kê sản phẩm nổi bật
+      operationId: RecommendationFeatured
+      description: >
+        Xếp hạng theo tín hiệu phổ biến. Phiên Customer có embedding lịch sử được cá nhân hóa.
+        Các vai trò còn lại và Customer chưa có embedding lịch sử dùng điểm phổ biến.
+        Có thể trả ít sản phẩm hơn limit.
+      security:
+        - {}
+        - SessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/RecommendationLimit'
+        - $ref: '#/components/parameters/RecommendationExplain'
+      responses:
+        '200':
+          description: Danh sách sản phẩm nổi bật.
+          headers:
+            Cache-Control:
+              description: Phản hồi phụ thuộc phiên và được đánh dấu no-store, private.
+              schema: {type: string}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/RecommendationResponse'}
+              example: {products: []}
+        '400': {$ref: '#/components/responses/BadRequest'}
+  /api/products/{id}/related:
+    get:
+      tags:
+        - Danh mục công khai
+      summary: Gợi ý sản phẩm liên quan
+      operationId: RecommendationRelated
+      description: >
+        Xếp hạng bằng vector đã lưu, thông số sản phẩm, tương thích linh kiện và tín hiệu xem hoặc mua cùng.
+        Dùng quy tắc layout và switch khi thiếu ứng viên. Sản phẩm nguồn đã ẩn, có danh mục đã ẩn
+        hoặc không tồn tại trả 404.
+      parameters:
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/RecommendationLimit'
+        - $ref: '#/components/parameters/RecommendationExplain'
+      responses:
+        '200':
+          description: Danh sách sản phẩm liên quan.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/RecommendationResponse'}
+              example: {products: []}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /api/products/{id}:
+    get:
+      tags:
+        - Danh mục công khai
+      summary: Xem chi tiết sản phẩm công khai
+      operationId: ProductDetail
+      description: Trả thông số sản phẩm dưới dạng chuỗi JSON trong trường specs khi có dữ liệu.
+      parameters:
+        - {$ref: '#/components/parameters/Id'}
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ProductsDetailResponse'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /api/categories:
+    get:
+      tags:
+        - Danh mục công khai
+      summary: Liệt kê danh mục đang hiển thị
+      operationId: CategoryPublicList
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/CategoryResponse'}
+  /api/admin/categories:
+    get:
+      tags:
+        - Quản trị
+      summary: Liệt kê danh mục cho Admin
+      operationId: CategoryAdminList
+      description: Yêu cầu vai trò ADMIN. Bao gồm danh mục đã ẩn.
+      security:
+        - SessionCookie: []
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/CategoryResponse'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+    post:
+      tags:
+        - Quản trị
+      summary: Tạo danh mục
+      operationId: CategoryCreate
+      description: Yêu cầu vai trò ADMIN. Danh mục mới ở trạng thái ACTIVE.
+      security:
+        - SessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CategoryResponseCreate'}
+            example:
+              name: Bàn phím cơ
+              slug: ban-phim-co
+      responses:
+        '201':
+          description: Tạo thành công
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CategoryResponse'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409':
+          description: 'Yêu cầu xung đột với trạng thái hiện tại. Mã lỗi có thể gặp: `CATEGORY_DUPLICATE`.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+  /api/admin/categories/{id}/visibility:
+    put:
+      tags:
+        - Quản trị
+      summary: Đặt trạng thái hiển thị danh mục
+      operationId: CategoryVisibility
+      description: Yêu cầu vai trò ADMIN. Danh mục có sản phẩm ACTIVE chưa thể ẩn.
+      security:
+        - SessionCookie: []
+      parameters:
+        - {$ref: '#/components/parameters/Id'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CategoryResponseVisibility'}
+            example:
+              status: HIDDEN
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CategoryResponse'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409':
+          description: 'Yêu cầu xung đột với trạng thái hiện tại. Mã lỗi có thể gặp: `CATEGORY_NOT_EMPTY`.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+              example:
+                status: 409
+                error: CATEGORY_NOT_EMPTY
+                message: Danh mục vẫn còn sản phẩm đang hiển thị.
+                timestamp: '2026-12-01T09:30:00'
+  /api/cart:
+    get:
+      tags:
+        - Giỏ hàng
+      summary: Xem giỏ hiện tại
+      operationId: CartGetCart
+      description: Dành cho Guest và Customer. Giỏ gắn với phiên của trình duyệt. Sản phẩm đã hết hàng hoặc
+        không còn bán có thể xuất hiện với available bằng false.
+      security:
+        - {}
+        - SessionCookie: []
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CartResponse'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+    delete:
+      tags:
+        - Giỏ hàng
+      summary: Xóa toàn bộ giỏ
+      operationId: CartClearCart
+      description: Dành cho Guest và Customer.
+      security:
+        - {}
+        - SessionCookie: []
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CartResponse'}
+              example:
+                items: []
+                totalAmount: 0
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /api/cart/items:
+    post:
+      tags:
+        - Giỏ hàng
+      summary: Thêm sản phẩm vào giỏ
+      operationId: CartAddToCart
+      description: Dành cho Guest và Customer. Số lượng được cộng dồn nếu sản phẩm đã có trong giỏ.
+      security:
+        - {}
+        - SessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AddToCartRequest'}
+            example:
+              productId: 1
+              quantity: 2
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CartResponse'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409':
+          description: 'Yêu cầu xung đột với trạng thái hiện tại. Mã lỗi có thể gặp: `OUT_OF_STOCK`.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+              example:
+                status: 409
+                error: OUT_OF_STOCK
+                message: Sản phẩm không còn đủ hàng
+                timestamp: '2026-12-01T09:30:00'
+  /api/cart/items/{productId}:
+    put:
+      tags:
+        - Giỏ hàng
+      summary: Đổi số lượng trong giỏ
+      operationId: CartUpdateItem
+      description: Dành cho Guest và Customer. Gửi số lượng mới của dòng hàng.
+      security:
+        - {}
+        - SessionCookie: []
+      parameters:
+        - {$ref: '#/components/parameters/ProductId'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/UpdateCartItemRequest'}
+            example:
+              quantity: 1
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CartResponse'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409':
+          description: 'Yêu cầu xung đột với trạng thái hiện tại. Mã lỗi có thể gặp: `OUT_OF_STOCK`.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+              example:
+                status: 409
+                error: OUT_OF_STOCK
+                message: Sản phẩm không còn đủ hàng
+                timestamp: '2026-12-01T09:30:00'
+    delete:
+      tags:
+        - Giỏ hàng
+      summary: Xóa một dòng khỏi giỏ
+      operationId: CartRemoveItem
+      description: Dành cho Guest và Customer.
+      security:
+        - {}
+        - SessionCookie: []
+      parameters:
+        - {$ref: '#/components/parameters/ProductId'}
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CartResponse'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /api/orders/checkout:
+    post:
+      tags:
+        - Đơn hàng Customer
+      summary: Đặt hàng từ giỏ
+      operationId: OrderCheckout
+      description: Yêu cầu vai trò CUSTOMER. Đọc lại giá và tồn kho. Tạo đơn và trừ tồn trong cùng giao dịch.
+        Xóa giỏ và lên lịch gửi email sau khi tạo đơn thành công. Đơn chuyển khoản mới giữ tồn trong 10 phút.
+      security:
+        - SessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CheckoutRequest'}
+            example:
+              receiverName: Nguyễn Minh Anh
+              receiverPhone: 0900001122
+              shippingAddress: 12 Nguyễn Văn Linh, Đà Nẵng
+              paymentMethod: COD
+      responses:
+        '201':
+          description: Tạo thành công
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CheckoutResponse'}
+              example:
+                id: 101
+                orderCode: ORD-DEMO123
+                status: NEW
+                paymentStatus: UNPAID
+                totalAmount: 1870000
+        '400':
+          description: 'Dữ liệu hoặc tham số không hợp lệ. Mã lỗi có thể gặp: `VALIDATION_ERROR`, `EMPTY_CART`.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+              example:
+                status: 400
+                error: EMPTY_CART
+                message: Giỏ hàng đang trống
+                timestamp: '2026-12-01T09:30:00'
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409':
+          description: 'Yêu cầu xung đột với trạng thái hiện tại. Mã lỗi có thể gặp: `OUT_OF_STOCK`.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+              example:
+                status: 409
+                error: OUT_OF_STOCK
+                message: Sản phẩm không còn đủ hàng
+                timestamp: '2026-12-01T09:30:00'
+  /api/orders/my:
+    get:
+      tags:
+        - Đơn hàng Customer
+      summary: Liệt kê đơn của Customer
+      operationId: CustomerOrderList
+      description: Yêu cầu vai trò CUSTOMER. Sắp theo ngày đặt và ID giảm dần.
+      security:
+        - SessionCookie: []
+      parameters:
+        - name: page
+          in: query
+          description: Chỉ số trang, bắt đầu từ 0.
+          schema: {type: integer, format: int32, default: 0, minimum: 0}
+        - name: size
+          in: query
+          schema: {type: integer, format: int32, default: 10, minimum: 1, maximum: 50}
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CustomerOrderResponseSummaryPage'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /api/orders/my/{id}:
+    get:
+      tags:
+        - Đơn hàng Customer
+      summary: Xem chi tiết đơn của Customer
+      operationId: CustomerOrderDetail
+      description: Yêu cầu vai trò CUSTOMER. Chỉ chủ đơn được xem.
+      security:
+        - SessionCookie: []
+      parameters:
+        - {$ref: '#/components/parameters/Id'}
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CustomerOrderResponse'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /api/orders/my/{id}/cancel:
+    put:
+      tags:
+        - Đơn hàng Customer
+      summary: Hủy đơn của Customer
+      operationId: CustomerOrderCancel
+      description: Yêu cầu vai trò CUSTOMER. Chủ đơn có thể hủy đơn thường còn NEW và UNPAID. Hủy hợp lệ hoàn
+        tồn. Yêu cầu lặp cho đơn đã hủy trả về trạng thái hiện tại.
+      security:
+        - SessionCookie: []
+      parameters:
+        - {$ref: '#/components/parameters/Id'}
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CustomerOrderResponse'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409':
+          description: 'Yêu cầu xung đột với trạng thái hiện tại. Mã lỗi có thể gặp: `ORDER_NOT_CANCELLABLE`.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+  /api/orders/my/{id}/reorder:
+    post:
+      tags:
+        - Đơn hàng Customer
+      summary: Mua lại đơn đã hoàn thành
+      operationId: CustomerOrderReorder
+      description: Yêu cầu vai trò CUSTOMER. Đơn thường cộng sản phẩm vào giỏ theo giá và tồn hiện tại. Đơn
+        Custom trả mã linh kiện để điền form báo giá mới. Thao tác này không tạo đơn hay trừ tồn.
+      security:
+        - SessionCookie: []
+      parameters:
+        - {$ref: '#/components/parameters/Id'}
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CustomerOrderResponseReorder'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409':
+          description: 'Yêu cầu xung đột với trạng thái hiện tại. Mã lỗi có thể gặp: `ORDER_NOT_REORDERABLE`,
+            `PRODUCT_UNAVAILABLE`, `OUT_OF_STOCK`.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+              example:
+                status: 409
+                error: ORDER_NOT_REORDERABLE
+                message: Chỉ có thể mua lại đơn đã hoàn thành.
+                timestamp: '2026-12-01T09:30:00'
+  /api/config/payment-demo:
+    get:
+      tags:
+        - VietQR
+      summary: Đọc cờ mô phỏng VietQR
+      operationId: PaymentDemoConfigConfig
+      description: Công khai. Cờ mặc định tắt.
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PaymentDemoConfig'}
+              example:
+                enabled: false
+  /api/orders/payment-recipient:
+    get:
+      tags:
+        - VietQR
+      summary: Đọc thông tin tài khoản nhận VietQR
+      operationId: PaymentDemoConfigRecipient
+      description: Yêu cầu vai trò CUSTOMER. Mã BIN và số tài khoản là chuỗi để giữ chữ số 0 ở đầu.
+      security:
+        - SessionCookie: []
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/VietQrRecipient'}
+              example:
+                bankBin: '970436'
+                accountNumber: '0000000000'
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '503':
+          description: 'Tính năng tạm thời chưa sẵn sàng. Mã lỗi có thể gặp: `VIETQR_RECIPIENT_UNAVAILABLE`.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+              example:
+                status: 503
+                error: VIETQR_RECIPIENT_UNAVAILABLE
+                message: Thông tin tài khoản nhận VietQR chưa được cấu hình hợp lệ
+                timestamp: '2026-12-01T09:30:00'
+  /api/orders/my/{id}/simulate-bank-transfer:
+    post:
+      tags:
+        - VietQR
+      summary: Mô phỏng chuyển khoản VietQR
+      operationId: DemoBankTransferSimulate
+      description: Yêu cầu vai trò CUSTOMER. Chỉ khả dụng khi PAYMENT_DEMO_ENABLED=true. Chỉ dùng với dữ liệu
+        demo. Đơn phải thuộc Customer đang đăng nhập.
+      security:
+        - SessionCookie: []
+      parameters:
+        - {$ref: '#/components/parameters/Id'}
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/BankTransferConfirmation'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409':
+          description: 'Yêu cầu xung đột với trạng thái hiện tại. Mã lỗi có thể gặp: `PAYMENT_EXPIRED`, `PAYMENT_NOT_EDITABLE`.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+              example:
+                status: 409
+                error: PAYMENT_EXPIRED
+                message: Đơn hàng đã hết thời hạn thanh toán
+                timestamp: '2026-12-01T09:30:00'
+  /api/custom-requests/components:
+    get:
+      tags:
+        - Custom Customer
+      summary: Liệt kê kit và linh kiện tương thích
+      operationId: CustomerCustomRequestComponents
+      description: Yêu cầu vai trò CUSTOMER. Chỉ trả cấu hình đáp ứng điều kiện danh mục và tồn kho. Số lượng
+        switch là số gói cần cho kit.
+      security:
+        - SessionCookie: []
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/CustomKitOption'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /api/custom-requests:
+    post:
+      tags:
+        - Custom Customer
+      summary: Gửi yêu cầu báo giá Custom
+      operationId: CustomerCustomRequestCreate
+      description: Yêu cầu vai trò CUSTOMER. Tạo yêu cầu PENDING. Chọn stabilizer khi kit cần stabilizer rời.
+        Backend tính số lượng và chụp lại giá linh kiện.
+      security:
+        - SessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CustomRequestInput'}
+            example:
+              kitProductId: 21
+              switchProductId: 22
+              keycapProductId: 23
+              stabilizerProductId: 24
+              budget: 2000000
+      responses:
+        '201':
+          description: Tạo thành công
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CustomRequestResponse'}
+        '400':
+          description: 'Dữ liệu hoặc tham số không hợp lệ. Mã lỗi có thể gặp: `VALIDATION_ERROR`, `CUSTOM_COMPONENT_INCOMPATIBLE`.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+              example:
+                status: 400
+                error: CUSTOM_COMPONENT_INCOMPATIBLE
+                message: Stabilizer không đúng kiểu gắn hoặc kích thước cho kit.
+                timestamp: '2026-12-01T09:30:00'
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409':
+          description: 'Yêu cầu xung đột với trạng thái hiện tại. Mã lỗi có thể gặp: `CUSTOM_COMPONENT_UNAVAILABLE`,
+            `OUT_OF_STOCK`.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+              example:
+                status: 409
+                error: OUT_OF_STOCK
+                message: Sản phẩm không còn đủ hàng
+                timestamp: '2026-12-01T09:30:00'
+  /api/custom-requests/my:
+    get:
+      tags:
+        - Custom Customer
+      summary: Liệt kê yêu cầu Custom của Customer
+      operationId: CustomerCustomRequestList
+      description: Yêu cầu vai trò CUSTOMER. Danh sách gồm thông tin tóm tắt. Gọi API chi tiết để lấy lịch sử,
+        linh kiện và đơn liên kết.
+      security:
+        - SessionCookie: []
+      parameters:
+        - name: page
+          in: query
+          description: Chỉ số trang. Giá trị âm được đưa về 0.
+          schema: {type: integer, format: int32, default: 0}
+        - name: size
+          in: query
+          description: Kích thước trang được giới hạn trong khoảng 1–100.
+          schema: {type: integer, format: int32, default: 10}
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CustomRequestResponsePage'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /api/custom-requests/my/{id}:
+    get:
+      tags:
+        - Custom Customer
+      summary: Xem yêu cầu Custom của Customer
+      operationId: CustomerCustomRequestDetail
+      description: Yêu cầu vai trò CUSTOMER. Tìm theo phiên Customer và mã yêu cầu.
+      security:
+        - SessionCookie: []
+      parameters:
+        - {$ref: '#/components/parameters/Id'}
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CustomRequestResponse'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /api/custom-requests/my/{id}/accept:
+    put:
+      tags:
+        - Custom Customer
+      summary: Chốt báo giá và tạo đơn Custom COD
+      operationId: CustomerCustomRequestAccept
+      description: Yêu cầu vai trò CUSTOMER. Gửi đúng giá báo đang xem và thông tin giao hàng. Hệ thống trừ
+        tồn và tạo đơn CONFIRMED trong cùng giao dịch. Gửi lại cùng giá cho yêu cầu đã có đơn liên kết trả về
+        yêu cầu hiện tại.
+      security:
+        - SessionCookie: []
+      parameters:
+        - {$ref: '#/components/parameters/Id'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CustomRequestInputAccept'}
+            example:
+              quotedPrice: 1870000
+              receiverName: Nguyễn Minh Anh
+              receiverPhone: 0900001122
+              shippingAddress: 12 Nguyễn Văn Linh, Đà Nẵng
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CustomRequestResponse'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409':
+          description: 'Yêu cầu xung đột với trạng thái hiện tại. Mã lỗi có thể gặp: `QUOTE_CHANGED`, `INVALID_TRANSITION`,
+            `CUSTOM_COMPONENT_UNAVAILABLE`, `OUT_OF_STOCK`.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+              example:
+                status: 409
+                error: QUOTE_CHANGED
+                message: Báo giá đã thay đổi. Vui lòng tải lại.
+                timestamp: '2026-12-01T09:30:00'
+  /api/custom-requests/my/{id}/decline:
+    put:
+      tags:
+        - Custom Customer
+      summary: Hủy yêu cầu hoặc từ chối báo giá Custom
+      operationId: CustomerCustomRequestDecline
+      description: Yêu cầu vai trò CUSTOMER. Áp dụng cho yêu cầu PENDING hoặc QUOTED. Ghi chú là tùy chọn.
+      security:
+        - SessionCookie: []
+      parameters:
+        - {$ref: '#/components/parameters/Id'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CustomRequestInputDecline'}
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CustomRequestResponse'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409':
+          description: 'Yêu cầu xung đột với trạng thái hiện tại. Mã lỗi có thể gặp: `INVALID_TRANSITION`.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+  /api/staff/custom-requests:
+    get:
+      tags:
+        - Custom Staff
+      summary: Liệt kê yêu cầu Custom cho Staff và Admin
+      operationId: StaffCustomRequestList
+      description: Yêu cầu vai trò STAFF hoặc ADMIN. Danh sách gồm thông tin tóm tắt. Gọi API chi tiết để lấy
+        lịch sử, linh kiện và đơn liên kết.
+      security:
+        - SessionCookie: []
+      parameters:
+        - name: status
+          in: query
+          schema: {$ref: '#/components/schemas/CustomStatus'}
+        - name: page
+          in: query
+          description: Chỉ số trang. Giá trị âm được đưa về 0.
+          schema: {type: integer, format: int32, default: 0}
+        - name: size
+          in: query
+          description: Kích thước trang được giới hạn trong khoảng 1–100.
+          schema: {type: integer, format: int32, default: 20}
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CustomRequestResponsePage'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /api/staff/custom-requests/{id}:
+    get:
+      tags:
+        - Custom Staff
+      summary: Xem chi tiết yêu cầu Custom cho Staff và Admin
+      operationId: StaffCustomRequestDetail
+      description: Yêu cầu vai trò STAFF hoặc ADMIN.
+      security:
+        - SessionCookie: []
+      parameters:
+        - {$ref: '#/components/parameters/Id'}
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CustomRequestResponse'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /api/staff/custom-requests/{id}/quote:
+    put:
+      tags:
+        - Custom Staff
+      summary: Lưu báo giá Custom
+      operationId: StaffCustomRequestQuote
+      description: Yêu cầu vai trò STAFF hoặc ADMIN. Áp dụng khi yêu cầu PENDING hoặc QUOTED. Giá chốt đã gồm
+        phí giao. Gọi tiếp API trạng thái với QUOTED để gửi báo giá.
+      security:
+        - SessionCookie: []
+      parameters:
+        - {$ref: '#/components/parameters/Id'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CustomRequestInputQuote'}
+            example:
+              quotedPrice: 1870000
+              quoteNote: Đã gồm công lắp và phí giao.
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CustomRequestResponse'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409':
+          description: 'Yêu cầu xung đột với trạng thái hiện tại. Mã lỗi có thể gặp: `INVALID_TRANSITION`.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+  /api/staff/custom-requests/{id}/status:
+    put:
+      tags:
+        - Custom Staff
+      summary: Đổi trạng thái yêu cầu Custom
+      operationId: StaffCustomRequestStatus
+      description: Yêu cầu vai trò STAFF hoặc ADMIN. Chỉ Customer được chọn ACCEPTED. Sau khi lắp xong, Staff
+        chuyển sang READY_TO_SHIP rồi xử lý giao hàng trên đơn liên kết.
+      security:
+        - SessionCookie: []
+      parameters:
+        - {$ref: '#/components/parameters/Id'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CustomRequestInputTransition'}
+            example:
+              status: READY_TO_SHIP
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CustomRequestResponse'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409':
+          description: 'Yêu cầu xung đột với trạng thái hiện tại. Mã lỗi có thể gặp: `INVALID_TRANSITION`, `QUOTE_REQUIRED`.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+  /api/staff/orders:
+    get:
+      tags:
+        - Đơn hàng Staff
+      summary: Tìm đơn cho Staff và Admin
+      operationId: StaffOrderList
+      description: Yêu cầu vai trò STAFF hoặc ADMIN. Tìm theo mã đơn, tên hoặc email khách. Khoảng ngày tính
+        cả hai đầu nếu được cung cấp.
+      security:
+        - SessionCookie: []
+      parameters:
+        - name: keyword
+          in: query
+          schema: {type: string}
+        - name: fromDate
+          in: query
+          description: Từ ngày theo yyyy-MM-dd.
+          schema: {type: string, format: date}
+        - name: toDate
+          in: query
+          description: Đến ngày theo yyyy-MM-dd.
+          schema: {type: string, format: date}
+        - name: status
+          in: query
+          schema: {$ref: '#/components/schemas/OrderStatus'}
+        - name: page
+          in: query
+          description: Chỉ số trang, bắt đầu từ 0.
+          schema: {type: integer, format: int32, default: 0, minimum: 0}
+        - name: size
+          in: query
+          schema: {type: integer, format: int32, default: 10, minimum: 1, maximum: 50}
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/StaffOrderResponseSummaryPage'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /api/staff/orders/{id}:
+    get:
+      tags:
+        - Đơn hàng Staff
+      summary: Xem đơn cho Staff và Admin
+      operationId: StaffOrderDetail
+      description: Yêu cầu vai trò STAFF hoặc ADMIN.
+      security:
+        - SessionCookie: []
+      parameters:
+        - {$ref: '#/components/parameters/Id'}
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/StaffOrderResponse'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /api/staff/orders/{id}/items/{itemId}:
+    put:
+      tags:
+        - Đơn hàng Staff
+      summary: Đổi số lượng dòng hàng
+      operationId: StaffOrderUpdateQuantity
+      description: Yêu cầu vai trò STAFF hoặc ADMIN. Chỉ áp dụng cho đơn thường NEW hoặc CONFIRMED chưa thanh
+        toán. Điều chỉnh tồn và tổng tiền theo phần chênh lệch.
+      security:
+        - SessionCookie: []
+      parameters:
+        - {$ref: '#/components/parameters/Id'}
+        - {$ref: '#/components/parameters/ItemId'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/UpdateOrderItemQuantityRequest'}
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/StaffOrderResponse'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409':
+          description: 'Yêu cầu xung đột với trạng thái hiện tại. Mã lỗi có thể gặp: `ORDER_NOT_EDITABLE`, `PAYMENT_NOT_EDITABLE`,
+            `OUT_OF_STOCK`.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+              example:
+                status: 409
+                error: OUT_OF_STOCK
+                message: Sản phẩm không còn đủ hàng
+                timestamp: '2026-12-01T09:30:00'
+  /api/staff/orders/{id}/status:
+    put:
+      tags:
+        - Đơn hàng Staff
+      summary: Đổi trạng thái đơn
+      operationId: StaffOrderUpdateStatus
+      description: Yêu cầu vai trò STAFF hoặc ADMIN. Với đơn Custom, chỉ chuyển sang SHIPPING sau khi lắp xong.
+        Có thể ghi mã vận đơn khi gửi hàng. Cần xác nhận thu COD trước khi hoàn tất đơn Custom.
+      security:
+        - SessionCookie: []
+      parameters:
+        - {$ref: '#/components/parameters/Id'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/StaffOrderUpdateRequestStatus'}
+            example:
+              status: SHIPPING
+              trackingCode: DEMO-12345
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/StaffOrderResponse'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409':
+          description: 'Yêu cầu xung đột với trạng thái hiện tại. Mã lỗi có thể gặp: `INVALID_TRANSITION`, `PAYMENT_REQUIRED`,
+            `CUSTOM_NOT_READY`, `ORDER_NOT_CANCELLABLE`.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+              example:
+                status: 409
+                error: CUSTOM_NOT_READY
+                message: Bàn phím Custom chưa hoàn tất lắp ráp.
+                timestamp: '2026-12-01T09:30:00'
+  /api/staff/orders/{id}/payment:
+    put:
+      tags:
+        - Đơn hàng Staff
+      summary: Cập nhật thanh toán đơn
+      operationId: StaffOrderUpdatePayment
+      description: Yêu cầu vai trò STAFF hoặc ADMIN. Staff xác nhận đã thanh toán. Với đơn Custom, chỉ thu COD
+        khi đơn đang giao.
+      security:
+        - SessionCookie: []
+      parameters:
+        - {$ref: '#/components/parameters/Id'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/StaffOrderUpdateRequestPayment'}
+            example:
+              paymentStatus: PAID
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/StaffOrderResponse'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409':
+          description: 'Yêu cầu xung đột với trạng thái hiện tại. Mã lỗi có thể gặp: `PAYMENT_NOT_EDITABLE`,
+            `PAYMENT_EXPIRED`.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+              example:
+                status: 409
+                error: PAYMENT_EXPIRED
+                message: Đơn hàng đã hết thời hạn thanh toán
+                timestamp: '2026-12-01T09:30:00'
+  /api/staff/products:
+    get:
+      tags:
+        - Quản lý sản phẩm
+      summary: Tìm sản phẩm cho Staff và Admin
+      operationId: StaffProductList
+      description: Yêu cầu vai trò STAFF hoặc ADMIN. Có thể lọc cả sản phẩm HIDDEN.
+      security:
+        - SessionCookie: []
+      parameters:
+        - name: keyword
+          in: query
+          schema: {type: string}
+        - name: status
+          in: query
+          schema: {$ref: '#/components/schemas/VisibilityStatus'}
+        - name: page
+          in: query
+          description: Chỉ số trang. Giá trị âm được đưa về 0.
+          schema: {type: integer, format: int32, default: 0}
+        - name: size
+          in: query
+          description: Kích thước trang được giới hạn trong khoảng 1–100.
+          schema: {type: integer, format: int32, default: 20}
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/StaffProductResponsePage'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+    post:
+      tags:
+        - Quản lý sản phẩm
+      summary: Tạo sản phẩm
+      operationId: StaffProductCreate
+      description: Yêu cầu vai trò STAFF hoặc ADMIN. Dùng multipart/form-data. Ảnh tùy chọn, định dạng JPG,
+        PNG hoặc WebP, tối đa 2 MB. Trường specs nhận chuỗi JSON.
+      security:
+        - SessionCookie: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: {$ref: '#/components/schemas/StaffProductInput'}
+      responses:
+        '201':
+          description: Tạo thành công
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/StaffProductResponse'}
+        '400':
+          description: 'Dữ liệu hoặc tham số không hợp lệ. Mã lỗi có thể gặp: `VALIDATION_ERROR`, `INVALID_IMAGE`.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409':
+          description: 'Yêu cầu xung đột với trạng thái hiện tại. Mã lỗi có thể gặp: `CATEGORY_HIDDEN`.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '413':
+          description: 'Ảnh tải lên vượt giới hạn. Mã lỗi có thể gặp: `IMAGE_TOO_LARGE`.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '500':
+          description: 'Lỗi xử lý phía máy chủ. Mã lỗi có thể gặp: `IMAGE_STORAGE_ERROR`.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+  /api/staff/products/{id}:
+    get:
+      tags:
+        - Quản lý sản phẩm
+      summary: Xem chi tiết sản phẩm cho Staff và Admin
+      operationId: StaffProductDetail
+      description: Yêu cầu vai trò STAFF hoặc ADMIN.
+      security:
+        - SessionCookie: []
+      parameters:
+        - {$ref: '#/components/parameters/Id'}
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/StaffProductResponse'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+    put:
+      tags:
+        - Quản lý sản phẩm
+      summary: Sửa thông tin sản phẩm
+      operationId: StaffProductUpdate
+      description: Yêu cầu vai trò STAFF hoặc ADMIN. Dùng multipart/form-data. Bỏ ảnh để giữ ảnh hiện tại. Dùng
+        PATCH /api/staff/products/{id}/stock để đổi tồn kho.
+      security:
+        - SessionCookie: []
+      parameters:
+        - {$ref: '#/components/parameters/Id'}
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: {$ref: '#/components/schemas/UpdateProductInput'}
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/StaffProductResponse'}
+        '400':
+          description: 'Dữ liệu hoặc tham số không hợp lệ. Mã lỗi có thể gặp: `VALIDATION_ERROR`, `INVALID_IMAGE`.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409':
+          description: 'Yêu cầu xung đột với trạng thái hiện tại. Mã lỗi có thể gặp: `CATEGORY_HIDDEN`.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '413':
+          description: 'Ảnh tải lên vượt giới hạn. Mã lỗi có thể gặp: `IMAGE_TOO_LARGE`.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '500':
+          description: 'Lỗi xử lý phía máy chủ. Mã lỗi có thể gặp: `IMAGE_STORAGE_ERROR`.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+  /api/staff/products/{id}/stock:
+    patch:
+      tags:
+        - Quản lý sản phẩm
+      summary: Đặt số lượng tồn kho
+      operationId: StaffProductStock
+      description: Yêu cầu vai trò STAFF hoặc ADMIN.
+      security:
+        - SessionCookie: []
+      parameters:
+        - {$ref: '#/components/parameters/Id'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/StockUpdateInput'}
+            example:
+              stockQuantity: 12
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/StaffProductResponse'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /api/admin/products/{id}/visibility:
+    put:
+      tags:
+        - Quản lý sản phẩm
+      summary: Đặt trạng thái hiển thị sản phẩm
+      operationId: StaffProductVisibility
+      description: Yêu cầu vai trò ADMIN.
+      security:
+        - SessionCookie: []
+      parameters:
+        - {$ref: '#/components/parameters/Id'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CategoryResponseVisibility'}
+            example:
+              status: HIDDEN
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/StaffProductResponse'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409':
+          description: 'Yêu cầu xung đột với trạng thái hiện tại. Mã lỗi có thể gặp: `CATEGORY_HIDDEN`.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+  /api/admin/users:
+    get:
+      tags:
+        - Quản trị
+      summary: Tìm người dùng
+      operationId: AdminUserGetUsers
+      description: Yêu cầu vai trò ADMIN. Lọc keyword theo họ tên. Trả dữ liệu Page của Spring Data. sort có
+        thể lặp, ví dụ sort=fullName,asc.
+      security:
+        - SessionCookie: []
+      parameters:
+        - name: keyword
+          in: query
+          schema: {type: string}
+        - name: role
+          in: query
+          schema: {$ref: '#/components/schemas/Role'}
+        - name: page
+          in: query
+          schema: {type: integer, format: int32, minimum: 0, default: 0}
+        - name: size
+          in: query
+          schema: {type: integer, format: int32, minimum: 1, default: 20}
+        - name: sort
+          in: query
+          style: form
+          explode: true
+          description: Mỗi phần tử có dạng thuộcTính,asc hoặc thuộcTính,desc.
+          schema:
+            type: array
+            items: {type: string}
+          example:
+            - fullName,asc
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AdminUserPage'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+    post:
+      tags:
+        - Quản trị
+      summary: Tạo tài khoản Staff
+      operationId: AdminUserCreateStaff
+      description: Yêu cầu vai trò ADMIN. Vai trò tài khoản mới luôn là STAFF.
+      security:
+        - SessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CreateStaffRequest'}
+      responses:
+        '201':
+          description: Tạo thành công
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/UserResponse'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409':
+          description: 'Yêu cầu xung đột với trạng thái hiện tại. Mã lỗi có thể gặp: `EMAIL_EXISTS`.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+              example:
+                status: 409
+                error: EMAIL_EXISTS
+                message: Email đã được đăng ký
+                timestamp: '2026-12-01T09:30:00'
+  /api/admin/users/{id}:
+    put:
+      tags:
+        - Quản trị
+      summary: Sửa thông tin người dùng
+      operationId: AdminUserUpdateUser
+      description: Yêu cầu vai trò ADMIN. Truyền fullName, phone và address qua query. Không được sửa tài khoản
+        Admin bằng API này.
+      security:
+        - SessionCookie: []
+      parameters:
+        - {$ref: '#/components/parameters/Id'}
+        - name: fullName
+          in: query
+          required: true
+          schema: {type: string}
+        - name: phone
+          in: query
+          schema: {type: string}
+        - name: address
+          in: query
+          schema: {type: string}
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/UserResponse'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /api/admin/users/{id}/visibility:
+    put:
+      tags:
+        - Quản trị
+      summary: Đảo trạng thái hiển thị người dùng
+      operationId: AdminUserToggleVisibility
+      description: Yêu cầu vai trò ADMIN. Đảo enabled hiện tại. API không nhận JSON chọn trạng thái. Thành công
+        trả 200 với body rỗng. Tài khoản Admin không thể bị ẩn hoặc hiện qua API này.
+      security:
+        - SessionCookie: []
+      parameters:
+        - {$ref: '#/components/parameters/Id'}
+      responses:
+        '200':
+          description: Thành công
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /api/admin/dashboard:
+    get:
+      tags:
+        - Quản trị
+      summary: Xem số liệu tổng quan quản trị
+      operationId: AdminDashboardDashboard
+      description: Yêu cầu vai trò ADMIN.
+      security:
+        - SessionCookie: []
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DashboardResponse'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /api/admin/reports/revenue:
+    get:
+      tags:
+        - Quản trị
+      summary: Xem báo cáo doanh thu
+      operationId: AdminDashboardRevenueReport
+      description: Yêu cầu vai trò ADMIN. TODAY theo ngày máy chủ. MONTH tính từ đầu tháng đến hôm nay. Doanh
+        thu dựa trên đơn đã trả tiền và chưa hủy.
+      security:
+        - SessionCookie: []
+      parameters:
+        - name: period
+          in: query
+          schema: {$ref: '#/components/schemas/RevenuePeriod', default: MONTH}
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/RevenueReportResponse'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /api/chat:
+    post:
+      tags:
+        - Chatbot
+      summary: Gửi câu hỏi chatbot
+      operationId: ChatAsk
+      description: Truyền context mà API trả ở lượt trước để tiếp tục tư vấn Custom. Giữ cookie phiên để xem
+        lịch sử hoặc gửi đánh giá. Khi AI gặp lỗi hoặc quá hạn, hệ thống dùng chế độ rule.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ChatRequest'}
+            example:
+              message: Tư vấn bàn phím 75% dưới 2 triệu
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ChatResponse'}
+              example:
+                answer: Bạn có thể xem các bàn phím 75% đang bán trong ngân sách này.
+                products: []
+                suggestions: []
+                mode: rule
+                context: null
+                intent: recommend
+                answerId: 11111111-1111-4111-8111-111111111111
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+  /api/chat/feedback:
+    post:
+      tags:
+        - Chatbot
+      summary: Đánh giá một câu trả lời chatbot
+      operationId: ChatFeedback
+      description: Dùng answerId thuộc cùng phiên. Gửi lại đánh giá vẫn trả 204 và giữ đánh giá đã ghi.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ChatFeedbackRequest'}
+      responses:
+        '204':
+          description: Đã nhận đánh giá. Phản hồi không có nội dung.
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /api/chat/history:
+    get:
+      tags:
+        - Chatbot
+      summary: Xem lịch sử chat của phiên
+      operationId: ChatHistoryResponse
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/ChatMessageResponse'}
+              example: []
+  /api/admin/chatbot/reindex:
+    post:
+      tags:
+        - Chatbot
+      summary: Dựng lại chỉ mục chatbot
+      operationId: AdminChatbotReindex
+      description: >
+        Yêu cầu vai trò ADMIN và khóa Gemini. Chỉ mục có thể bật qua chế độ chatbot AI hoặc
+        APP_RECOMMENDATIONS_INDEX_ENABLED=true. Khi đã có lượt cập nhật chỉ mục đang chạy, thử lại sau.
+      security:
+        - SessionCookie: []
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ReindexResponse'}
+              example:
+                indexedDocuments: 35
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409':
+          description: 'Yêu cầu xung đột với trạng thái hiện tại. Mã lỗi có thể gặp: `CHATBOT_INDEX_BUSY`.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '503':
+          description: 'Tính năng tạm thời chưa sẵn sàng. Mã lỗi có thể gặp: `CHATBOT_AI_DISABLED`, `CHATBOT_INDEX_FAILED`.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+components:
+  securitySchemes:
+    SessionCookie:
+      type: apiKey
+      in: cookie
+      name: JSESSIONID
+      description: Phiên HTTP do KeyMech cấp sau khi đăng nhập.
+  parameters:
+    RecommendationLimit:
+      name: limit
+      in: query
+      description: Số sản phẩm tối đa.
+      schema: {type: integer, format: int32, minimum: 1, maximum: 12, default: 4}
+    RecommendationExplain:
+      name: explain
+      in: query
+      description: Trả điểm xếp hạng khi dùng profile dev.
+      schema: {type: boolean, default: false}
+    Id:
+      name: id
+      in: path
+      required: true
+      description: ID tài nguyên.
+      schema: {type: integer, format: int64}
+      example: 1
+    ProductId:
+      name: productId
+      in: path
+      required: true
+      description: ID sản phẩm.
+      schema: {type: integer, format: int64}
+      example: 1
+    ItemId:
+      name: itemId
+      in: path
+      required: true
+      description: ID dòng hàng của đơn.
+      schema: {type: integer, format: int64}
+      example: 1
+  responses:
+    BadRequest:
+      description: Dữ liệu hoặc tham số không hợp lệ.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ErrorResponse'}
+          example:
+            status: 400
+            error: VALIDATION_ERROR
+            message: Dữ liệu yêu cầu không hợp lệ
+            timestamp: '2026-12-01T09:30:00'
+    Unauthorized:
+      description: Cần đăng nhập hoặc thông tin đăng nhập sai.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ErrorResponse'}
+          example:
+            status: 401
+            error: UNAUTHORIZED
+            message: Vui lòng đăng nhập
+            timestamp: '2026-12-01T09:30:00'
+    Forbidden:
+      description: Không có quyền thực hiện thao tác.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ErrorResponse'}
+          example:
+            status: 403
+            error: FORBIDDEN
+            message: Bạn không có quyền thực hiện thao tác này
+            timestamp: '2026-12-01T09:30:00'
+    NotFound:
+      description: Không tìm thấy tài nguyên phù hợp.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ErrorResponse'}
+          example:
+            status: 404
+            error: NOT_FOUND
+            message: Không tìm thấy tài nguyên
+            timestamp: '2026-12-01T09:30:00'
+    RateLimited:
+      description: Vượt hạn mức yêu cầu chatbot.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ErrorResponse'}
+  schemas:
+    AddToCartRequest:
+      type: object
+      required:
+        - productId
+        - quantity
+      properties:
+        productId: {type: integer, format: int64}
+        quantity: {type: integer, format: int32, minimum: 1}
+    AdminUserPage:
+      type: object
+      description: Dạng Page<UserResponse> mặc định của Spring Data. Số trang hiện tại nằm ở number.
+      required:
+        - content
+        - number
+        - size
+        - totalElements
+        - totalPages
+      properties:
+        content:
+          type: array
+          items: {$ref: '#/components/schemas/UserResponse'}
+        number: {type: integer, format: int32}
+        size: {type: integer, format: int32}
+        totalElements: {type: integer, format: int64}
+        totalPages: {type: integer, format: int32}
+        numberOfElements: {type: integer, format: int32}
+        first: {type: boolean}
+        last: {type: boolean}
+        empty: {type: boolean}
+        sort: {$ref: '#/components/schemas/SpringSort'}
+        pageable:
+          type: object
+          properties:
+            pageNumber: {type: integer, format: int32}
+            pageSize: {type: integer, format: int32}
+            offset: {type: integer, format: int64}
+            paged: {type: boolean}
+            unpaged: {type: boolean}
+            sort: {$ref: '#/components/schemas/SpringSort'}
+    BankTransferConfirmation:
+      type: object
+      required:
+        - reference
+        - result
+      properties:
+        reference: {type: string}
+        result:
+          type: string
+          enum:
+            - APPLIED
+    CartItemResponse:
+      type: object
+      required:
+        - productId
+        - name
+        - imageUrl
+        - price
+        - quantity
+        - subtotal
+        - stockQuantity
+        - available
+      properties:
+        productId: {type: integer, format: int64}
+        name: {type: string}
+        imageUrl: {type: [string, 'null']}
+        price: {type: number}
+        quantity: {type: integer, format: int32}
+        subtotal: {type: number}
+        stockQuantity: {type: integer, format: int32}
+        available: {type: boolean}
+    CartResponse:
+      type: object
+      required:
+        - items
+        - totalAmount
+      properties:
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/CartItemResponse'}
+        totalAmount: {type: number}
+    CategoryResponse:
+      type: object
+      required:
+        - id
+        - name
+        - slug
+        - status
+      properties:
+        id: {type: integer, format: int64}
+        name: {type: string}
+        slug: {type: string}
+        status: {$ref: '#/components/schemas/VisibilityStatus'}
+    CategoryResponseCreate:
+      type: object
+      required:
+        - name
+        - slug
+      properties:
+        name:
+          type: string
+          maxLength: 100
+          minLength: 1
+          pattern: \S
+        slug:
+          type: string
+          maxLength: 120
+          minLength: 1
+          pattern: ^(?:[a-z0-9]+(-[a-z0-9]+)*)$
+    CategoryResponseVisibility:
+      type: object
+      required:
+        - status
+      properties:
+        status: {$ref: '#/components/schemas/VisibilityStatus'}
+    ChangePasswordRequest:
+      type: object
+      required:
+        - oldPassword
+        - newPassword
+      properties:
+        oldPassword:
+          type: string
+          minLength: 1
+          pattern: \S
+          format: password
+          writeOnly: true
+        newPassword:
+          type: string
+          minLength: 8
+          pattern: \S
+          format: password
+          writeOnly: true
+    ChatContext:
+      type: object
+      properties:
+        layout:
+          type:
+            - string
+            - 'null'
+          pattern: ^(?:Fullsize|TKL|96%|75%|65%|60%|40%)$
+        budget:
+          type:
+            - number
+            - 'null'
+          minimum: 0
+          multipleOf: 0.01
+        quiet: {type: [boolean, 'null']}
+        switchName:
+          type:
+            - string
+            - 'null'
+          maxLength: 50
+          pattern: '^(?:(?:cherry(?: mx)?|gateron|kailh(?: box| speed)?|akko|outemu) )?(?:silent )?(?:red|brown|blue|yellow|black|green|white|silver|purple|oil
+            king|speed silver|durock t1)$'
+    ChatFeedbackRequest:
+      type: object
+      required:
+        - answerId
+        - correct
+      properties:
+        answerId: {type: string, format: uuid}
+        correct: {type: boolean}
+    ChatMessageResponse:
+      type: object
+      required:
+        - role
+        - content
+        - answerId
+        - correct
+      properties:
+        role:
+          type: string
+          enum:
+            - user
+            - assistant
+        content: {type: string}
+        answerId: {type: [string, 'null'], format: uuid}
+        correct: {type: [boolean, 'null']}
+    ChatProductResponse:
+      type: object
+      required:
+        - id
+        - name
+        - price
+        - imageUrl
+        - inStock
+        - url
+        - quantity
+      properties:
+        id: {type: integer, format: int64}
+        name: {type: string}
+        price: {type: number}
+        imageUrl: {type: [string, 'null']}
+        inStock: {type: boolean}
+        url: {type: string}
+        quantity: {type: integer, format: int32}
+    ChatRequest:
+      type: object
+      required:
+        - message
+      properties:
+        message:
+          type: string
+          maxLength: 500
+          minLength: 1
+          pattern: \S
+        context:
+          anyOf:
+            - {$ref: '#/components/schemas/ChatContext'}
+            - {type: 'null'}
+    ChatResponse:
+      type: object
+      required:
+        - answer
+        - products
+        - suggestions
+        - mode
+        - context
+        - intent
+        - answerId
+      properties:
+        answer: {type: string}
+        products:
+          type: array
+          items: {$ref: '#/components/schemas/ChatProductResponse'}
+        suggestions:
+          type: array
+          items: {type: string}
+        mode:
+          type: string
+          enum:
+            - rule
+            - ai
+        context:
+          anyOf:
+            - {$ref: '#/components/schemas/ChatContext'}
+            - {type: 'null'}
+        intent: {type: [string, 'null']}
+        answerId: {type: string, format: uuid}
+    CheckoutRequest:
+      type: object
+      required:
+        - receiverName
+        - receiverPhone
+        - shippingAddress
+        - paymentMethod
+      properties:
+        receiverName:
+          type: string
+          maxLength: 100
+          minLength: 1
+          pattern: \S
+        receiverPhone:
+          type: string
+          maxLength: 15
+          minLength: 1
+          pattern: \S
+        shippingAddress:
+          type: string
+          maxLength: 255
+          minLength: 1
+          pattern: \S
+        paymentMethod: {$ref: '#/components/schemas/PaymentMethod'}
+    CheckoutResponse:
+      type: object
+      required:
+        - id
+        - orderCode
+        - status
+        - paymentStatus
+        - totalAmount
+      properties:
+        id: {type: integer, format: int64}
+        orderCode: {type: string}
+        status: {$ref: '#/components/schemas/OrderStatus'}
+        paymentStatus: {$ref: '#/components/schemas/PaymentStatus'}
+        totalAmount: {type: number}
+    ComponentSlot:
+      type: string
+      enum:
+        - KIT
+        - SWITCH
+        - KEYCAP
+        - STABILIZER
+    CreateStaffRequest:
+      type: object
+      required:
+        - fullName
+        - email
+        - password
+      properties:
+        fullName:
+          type: string
+          minLength: 1
+          pattern: \S
+        email:
+          type: string
+          minLength: 1
+          pattern: \S
+          format: email
+        password:
+          type: string
+          minLength: 8
+          pattern: \S
+          format: password
+          writeOnly: true
+        phone: {type: [string, 'null']}
+        address: {type: [string, 'null']}
+    CustomerOrderResponse:
+      type: object
+      required:
+        - id
+        - orderCode
+        - orderDate
+        - receiverName
+        - receiverPhone
+        - shippingAddress
+        - paymentMethod
+        - paymentStatus
+        - status
+        - totalAmount
+        - items
+        - paymentRemainingSeconds
+        - canCancel
+        - customRequestId
+        - trackingCode
+      properties:
+        id: {type: integer, format: int64}
+        orderCode: {type: string}
+        orderDate:
+          type: string
+          pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$
+          example: '2026-12-01T09:30:00'
+        receiverName: {type: string}
+        receiverPhone: {type: string}
+        shippingAddress: {type: string}
+        paymentMethod: {$ref: '#/components/schemas/PaymentMethod'}
+        paymentStatus: {$ref: '#/components/schemas/PaymentStatus'}
+        status: {$ref: '#/components/schemas/OrderStatus'}
+        totalAmount: {type: number}
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/OrderLineResponse'}
+        paymentRemainingSeconds: {type: [integer, 'null'], format: int64}
+        canCancel: {type: boolean}
+        customRequestId: {type: [integer, 'null'], format: int64}
+        trackingCode: {type: [string, 'null']}
+    CustomerOrderResponsePreviewItem:
+      type: object
+      required:
+        - productName
+        - imageUrl
+      properties:
+        productName: {type: string}
+        imageUrl: {type: [string, 'null']}
+    CustomerOrderResponseReorder:
+      type: object
+      required:
+        - customParts
+      properties:
+        customParts:
+          type:
+            - object
+            - 'null'
+          propertyNames: {$ref: '#/components/schemas/ComponentSlot'}
+          additionalProperties: {type: integer, format: int64}
+          description: Null với đơn thường. Với đơn Custom, ánh xạ vị trí linh kiện sang ID sản phẩm.
+    CustomerOrderResponseSummary:
+      type: object
+      required:
+        - id
+        - orderCode
+        - orderDate
+        - status
+        - paymentMethod
+        - paymentStatus
+        - totalAmount
+        - previewItem
+      properties:
+        id: {type: integer, format: int64}
+        orderCode: {type: string}
+        orderDate:
+          type: string
+          pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$
+          example: '2026-12-01T09:30:00'
+        status: {$ref: '#/components/schemas/OrderStatus'}
+        paymentMethod: {$ref: '#/components/schemas/PaymentMethod'}
+        paymentStatus: {$ref: '#/components/schemas/PaymentStatus'}
+        totalAmount: {type: number}
+        previewItem:
+          anyOf:
+            - {$ref: '#/components/schemas/CustomerOrderResponsePreviewItem'}
+            - {type: 'null'}
+    CustomerOrderResponseSummaryPage:
+      allOf:
+        - {$ref: '#/components/schemas/PageInfo'}
+        - type: object
+          required:
+            - content
+          properties:
+            content:
+              type: array
+              items: {$ref: '#/components/schemas/CustomerOrderResponseSummary'}
+    CustomKitOption:
+      type: object
+      required:
+        - kit
+        - layout
+        - hotSwap
+        - stabilizersIncluded
+        - switches
+        - keycaps
+        - stabilizers
+      properties:
+        kit: {$ref: '#/components/schemas/CustomKitOptionPart'}
+        layout: {type: string}
+        hotSwap: {type: boolean}
+        stabilizersIncluded: {type: boolean}
+        switches:
+          type: array
+          items: {$ref: '#/components/schemas/CustomKitOptionPart'}
+        keycaps:
+          type: array
+          items: {$ref: '#/components/schemas/CustomKitOptionPart'}
+        stabilizers:
+          type: array
+          items: {$ref: '#/components/schemas/CustomKitOptionPart'}
+    CustomKitOptionPart:
+      type: object
+      required:
+        - productId
+        - name
+        - unitPrice
+        - quantity
+        - imageUrl
+      properties:
+        productId: {type: integer, format: int64}
+        name: {type: string}
+        unitPrice: {type: number}
+        quantity: {type: integer, format: int32}
+        imageUrl: {type: [string, 'null']}
+    CustomRequestInput:
+      type: object
+      required:
+        - kitProductId
+        - switchProductId
+        - keycapProductId
+      properties:
+        kitProductId: {type: integer, format: int64, minimum: 1}
+        switchProductId: {type: integer, format: int64, minimum: 1}
+        keycapProductId: {type: integer, format: int64, minimum: 1}
+        stabilizerProductId:
+          type:
+            - integer
+            - 'null'
+          format: int64
+          minimum: 1
+          description: Bỏ qua hoặc gửi null nếu kit đã có stabilizer.
+        budget: {type: [integer, 'null'], minimum: 500000, format: int64, maximum: 999999999999}
+        note: {type: [string, 'null'], maxLength: 1000}
+    CustomRequestInputAccept:
+      type: object
+      required:
+        - quotedPrice
+        - receiverName
+        - receiverPhone
+        - shippingAddress
+      properties:
+        quotedPrice: {type: integer, minimum: 1, format: int64, maximum: 999999999999}
+        receiverName:
+          type: string
+          maxLength: 100
+          minLength: 1
+          pattern: \S
+        receiverPhone:
+          type: string
+          maxLength: 15
+          minLength: 1
+          pattern: \S
+        shippingAddress:
+          type: string
+          maxLength: 255
+          minLength: 1
+          pattern: \S
+    CustomRequestInputDecline:
+      type: object
+      properties:
+        note: {type: [string, 'null'], maxLength: 500}
+    CustomRequestInputQuote:
+      type: object
+      required:
+        - quotedPrice
+      properties:
+        quotedPrice: {type: integer, minimum: 1, format: int64, maximum: 999999999999}
+        quoteNote: {type: [string, 'null'], maxLength: 500}
+    CustomRequestInputTransition:
+      type: object
+      required:
+        - status
+      properties:
+        status: {$ref: '#/components/schemas/CustomStatus'}
+        note: {type: [string, 'null'], maxLength: 500}
+    CustomRequestResponse:
+      type: object
+      required:
+        - id
+        - requestCode
+        - customerId
+        - layout
+        - switchType
+        - switchName
+        - caseMaterial
+        - keycapSet
+        - ledType
+        - lubeSwitch
+        - hotSwap
+        - budget
+        - note
+        - status
+        - quotedPrice
+        - quoteNote
+        - createdAt
+        - history
+        - components
+        - linkedOrder
+      properties:
+        id: {type: integer, format: int64}
+        requestCode: {type: string}
+        customerId:
+          type:
+            - integer
+            - 'null'
+          format: int64
+          description: Có trong phản hồi của Staff và Admin. Phản hồi của Customer trả null.
+        layout: {type: [string, 'null']}
+        switchType: {type: [string, 'null']}
+        switchName: {type: [string, 'null']}
+        caseMaterial: {type: [string, 'null']}
+        keycapSet: {type: [string, 'null']}
+        ledType: {type: [string, 'null']}
+        lubeSwitch: {type: boolean}
+        hotSwap: {type: boolean}
+        budget: {type: [number, 'null']}
+        note: {type: [string, 'null']}
+        status: {$ref: '#/components/schemas/CustomStatus'}
+        quotedPrice: {type: [number, 'null']}
+        quoteNote: {type: [string, 'null']}
+        createdAt: {$ref: '#/components/schemas/LocalDateTime'}
+        history:
+          type: array
+          items: {$ref: '#/components/schemas/CustomRequestResponseHistory'}
+          description: Danh sách tóm tắt không tải lịch sử.
+        components:
+          type: array
+          items: {$ref: '#/components/schemas/CustomRequestResponseComponent'}
+          description: Bản chụp linh kiện. Mảng rỗng với yêu cầu cũ không có bản chụp và với danh sách tóm tắt.
+        linkedOrder:
+          anyOf:
+            - {$ref: '#/components/schemas/CustomRequestResponseLinkedOrder'}
+            - {type: 'null'}
+          description: Có trong chi tiết khi yêu cầu đã liên kết với đơn. Danh sách tóm tắt trả null.
+    CustomRequestResponseComponent:
+      type: object
+      required:
+        - slot
+        - productId
+        - name
+        - quantity
+        - unitPrice
+        - imageUrl
+      properties:
+        slot: {$ref: '#/components/schemas/ComponentSlot'}
+        productId: {type: integer, format: int64}
+        name: {type: string}
+        quantity: {type: integer, format: int32}
+        unitPrice: {type: number}
+        imageUrl: {type: [string, 'null']}
+    CustomRequestResponseHistory:
+      type: object
+      required:
+        - id
+        - fromStatus
+        - toStatus
+        - actorRole
+        - note
+        - createdAt
+      properties:
+        id: {type: integer, format: int64}
+        fromStatus:
+          anyOf:
+            - {$ref: '#/components/schemas/CustomStatus'}
+            - {type: 'null'}
+        toStatus: {$ref: '#/components/schemas/CustomStatus'}
+        actorRole:
+          anyOf:
+            - {$ref: '#/components/schemas/Role'}
+            - {type: 'null'}
+        note: {type: [string, 'null']}
+        createdAt: {$ref: '#/components/schemas/LocalDateTime'}
+    CustomRequestResponseLinkedOrder:
+      type: object
+      required:
+        - id
+        - orderCode
+        - status
+        - trackingCode
+      properties:
+        id: {type: integer, format: int64}
+        orderCode: {type: string}
+        status: {$ref: '#/components/schemas/OrderStatus'}
+        trackingCode: {type: [string, 'null']}
+    CustomRequestResponsePage:
+      allOf:
+        - {$ref: '#/components/schemas/PageInfo'}
+        - type: object
+          required:
+            - content
+          properties:
+            content:
+              type: array
+              items: {$ref: '#/components/schemas/CustomRequestResponse'}
+    CustomStatus:
+      type: string
+      enum:
+        - PENDING
+        - QUOTED
+        - ACCEPTED
+        - IN_PROGRESS
+        - READY_TO_SHIP
+        - COMPLETED
+        - REJECTED
+        - CANCELLED
+    DashboardResponse:
+      type: object
+      required:
+        - totalOrders
+        - pendingOrders
+        - totalProducts
+        - pendingCustomRequests
+        - totalUsers
+        - ordersToday
+        - ordersThisMonth
+        - revenueToday
+        - revenueThisMonth
+        - newUsersToday
+        - newUsersThisMonth
+        - customRequestsByStatus
+      properties:
+        totalOrders: {type: integer, format: int64}
+        pendingOrders: {type: integer, format: int64}
+        totalProducts: {type: integer, format: int64}
+        pendingCustomRequests: {type: integer, format: int64}
+        totalUsers: {type: integer, format: int64}
+        ordersToday: {type: integer, format: int64}
+        ordersThisMonth: {type: integer, format: int64}
+        revenueToday: {type: number}
+        revenueThisMonth: {type: number}
+        newUsersToday: {type: integer, format: int64}
+        newUsersThisMonth: {type: integer, format: int64}
+        customRequestsByStatus:
+          type: object
+          propertyNames: {$ref: '#/components/schemas/CustomStatus'}
+          additionalProperties: {type: integer, format: int64}
+    ErrorResponse:
+      type: object
+      required:
+        - status
+        - error
+        - message
+        - timestamp
+      properties:
+        status: {type: integer, format: int32}
+        error: {type: string}
+        message: {type: string}
+        timestamp: {$ref: '#/components/schemas/LocalDateTime'}
+    ForgotPasswordRequest:
+      type: object
+      required:
+        - email
+      properties:
+        email:
+          type: string
+          minLength: 1
+          pattern: \S
+          format: email
+    LocalDateTime:
+      type: string
+      description: Ngày giờ cục bộ của ứng dụng, không kèm độ lệch múi giờ.
+      pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?$
+      example: '2026-12-01T09:30:00'
+    LoginRequest:
+      type: object
+      required:
+        - email
+        - password
+      properties:
+        email:
+          type: string
+          minLength: 1
+          pattern: \S
+          format: email
+        password:
+          type: string
+          minLength: 1
+          pattern: \S
+          format: password
+          writeOnly: true
+    MessageResponse:
+      type: object
+      required:
+        - message
+      properties:
+        message: {type: string}
+    OrderLineResponse:
+      type: object
+      required:
+        - id
+        - productId
+        - productName
+        - quantity
+        - unitPrice
+        - lineTotal
+        - imageUrl
+      properties:
+        id: {type: integer, format: int64}
+        productId: {type: integer, format: int64}
+        productName: {type: string}
+        quantity: {type: integer, format: int32}
+        unitPrice: {type: number}
+        lineTotal: {type: number}
+        imageUrl: {type: [string, 'null']}
+    OrderStatus:
+      type: string
+      enum:
+        - NEW
+        - CONFIRMED
+        - SHIPPING
+        - COMPLETED
+        - CANCELLED
+    PageInfo:
+      type: object
+      required:
+        - page
+        - size
+        - totalElements
+        - totalPages
+      properties:
+        page: {type: integer, format: int32, minimum: 0}
+        size: {type: integer, format: int32, minimum: 1}
+        totalElements: {type: integer, format: int64, minimum: 0}
+        totalPages: {type: integer, format: int32, minimum: 0}
+    PaymentDemoConfig:
+      type: object
+      required:
+        - enabled
+      properties:
+        enabled: {type: boolean}
+    PaymentMethod:
+      type: string
+      enum:
+        - COD
+        - BANK_TRANSFER
+    PaymentStatus:
+      type: string
+      enum:
+        - UNPAID
+        - PAID
+    ProductsDetailResponse:
+      type: object
+      required:
+        - id
+        - name
+        - brand
+        - price
+        - layout
+        - switchType
+        - stockQuantity
+        - imageUrl
+        - description
+        - specs
+      properties:
+        id: {type: integer, format: int64}
+        name: {type: string}
+        brand: {type: [string, 'null']}
+        price: {type: number}
+        layout: {type: [string, 'null']}
+        switchType: {type: [string, 'null']}
+        stockQuantity: {type: integer, format: int32}
+        imageUrl: {type: [string, 'null']}
+        description: {type: [string, 'null']}
+        specs:
+          type:
+            - string
+            - 'null'
+          description: Thông số dạng chuỗi chứa JSON.
+    ProductsResponse:
+      type: object
+      required:
+        - id
+        - name
+        - brand
+        - price
+        - layout
+        - switchType
+        - stockQuantity
+        - imageUrl
+        - descriptionShort
+      properties:
+        id: {type: integer, format: int64}
+        name: {type: string}
+        brand: {type: [string, 'null']}
+        price: {type: number}
+        layout: {type: [string, 'null']}
+        switchType: {type: [string, 'null']}
+        stockQuantity: {type: integer, format: int32}
+        imageUrl: {type: [string, 'null']}
+        descriptionShort: {type: [string, 'null']}
+    ProductsResponsePage:
+      allOf:
+        - {$ref: '#/components/schemas/PageInfo'}
+        - type: object
+          required:
+            - content
+          properties:
+            content:
+              type: array
+              items: {$ref: '#/components/schemas/ProductsResponse'}
+    RecommendationResponse:
+      type: object
+      required: [products]
+      properties:
+        products:
+          type: array
+          items: {$ref: '#/components/schemas/ProductsResponse'}
+        explanation:
+          description: Điểm theo cùng thứ tự với products. Chỉ có khi explain=true ở profile dev.
+          type: array
+          items: {$ref: '#/components/schemas/RecommendationScore'}
+    RecommendationScore:
+      type: object
+      required: [productId, cosine, layout, switchType, sameCategory, compatibility, popularity, personalization, coView, coPurchase, stockPenalty, total]
+      properties:
+        productId: {type: integer, format: int64}
+        cosine:
+          type: [number, 'null']
+          description: Null khi ứng viên không dùng vector.
+        layout: {type: number}
+        switchType: {type: number}
+        sameCategory: {type: number}
+        compatibility: {type: number}
+        popularity: {type: number}
+        personalization: {type: number}
+        coView: {type: number}
+        coPurchase: {type: number}
+        stockPenalty: {type: number}
+        total: {type: number}
+    RegisterRequest:
+      type: object
+      required:
+        - fullName
+        - email
+        - password
+      properties:
+        fullName:
+          type: string
+          minLength: 1
+          pattern: \S
+        email:
+          type: string
+          minLength: 1
+          pattern: \S
+          format: email
+        password:
+          type: string
+          minLength: 8
+          pattern: \S
+          format: password
+          writeOnly: true
+        phone: {type: [string, 'null']}
+        address: {type: [string, 'null']}
+    ReindexResponse:
+      type: object
+      required:
+        - indexedDocuments
+      properties:
+        indexedDocuments: {type: integer, format: int32}
+    ResetPasswordRequest:
+      type: object
+      required:
+        - email
+        - code
+        - newPassword
+      properties:
+        email:
+          type: string
+          minLength: 1
+          pattern: \S
+          format: email
+        code:
+          type: string
+          minLength: 1
+          pattern: \S
+        newPassword:
+          type: string
+          minLength: 8
+          pattern: \S
+          format: password
+          writeOnly: true
+    RevenuePeriod:
+      type: string
+      enum:
+        - TODAY
+        - MONTH
+    RevenueReportResponse:
+      type: object
+      required:
+        - startDate
+        - endDate
+        - daily
+        - categories
+      properties:
+        startDate: {type: string, format: date}
+        endDate: {type: string, format: date}
+        daily:
+          type: array
+          items: {$ref: '#/components/schemas/RevenueReportResponseDailyRevenue'}
+        categories:
+          type: array
+          items: {$ref: '#/components/schemas/RevenueReportResponseCategoryRevenue'}
+    RevenueReportResponseCategoryRevenue:
+      type: object
+      required:
+        - categoryId
+        - categoryName
+        - revenue
+      properties:
+        categoryId: {type: [integer, 'null'], format: int64}
+        categoryName: {type: string}
+        revenue: {type: number}
+    RevenueReportResponseDailyRevenue:
+      type: object
+      required:
+        - date
+        - revenue
+        - orderCount
+      properties:
+        date: {type: string, format: date}
+        revenue: {type: number}
+        orderCount: {type: integer, format: int64}
+    Role:
+      type: string
+      enum:
+        - CUSTOMER
+        - STAFF
+        - ADMIN
+    SpringSort:
+      type: object
+      properties:
+        sorted: {type: boolean}
+        unsorted: {type: boolean}
+        empty: {type: boolean}
+    StaffOrderResponse:
+      type: object
+      required:
+        - id
+        - orderCode
+        - customerId
+        - customerName
+        - customerEmail
+        - orderDate
+        - receiverName
+        - receiverPhone
+        - shippingAddress
+        - paymentMethod
+        - paymentStatus
+        - status
+        - totalAmount
+        - items
+        - customRequestId
+        - customStatus
+        - trackingCode
+      properties:
+        id: {type: integer, format: int64}
+        orderCode: {type: string}
+        customerId: {type: [integer, 'null'], format: int64}
+        customerName: {type: string}
+        customerEmail: {type: string}
+        orderDate:
+          type: string
+          pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$
+          example: '2026-12-01T09:30:00'
+        receiverName: {type: string}
+        receiverPhone: {type: string}
+        shippingAddress: {type: string}
+        paymentMethod: {$ref: '#/components/schemas/PaymentMethod'}
+        paymentStatus: {$ref: '#/components/schemas/PaymentStatus'}
+        status: {$ref: '#/components/schemas/OrderStatus'}
+        totalAmount: {type: number}
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/OrderLineResponse'}
+        customRequestId: {type: [integer, 'null'], format: int64}
+        customStatus:
+          anyOf:
+            - {$ref: '#/components/schemas/CustomStatus'}
+            - {type: 'null'}
+        trackingCode: {type: [string, 'null']}
+    StaffOrderResponseSummary:
+      type: object
+      required:
+        - id
+        - orderCode
+        - customerId
+        - customerName
+        - customerEmail
+        - orderDate
+        - status
+        - paymentStatus
+        - totalAmount
+        - customRequestId
+      properties:
+        id: {type: integer, format: int64}
+        orderCode: {type: string}
+        customerId: {type: [integer, 'null'], format: int64}
+        customerName: {type: string}
+        customerEmail: {type: string}
+        orderDate:
+          type: string
+          pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$
+          example: '2026-12-01T09:30:00'
+        status: {$ref: '#/components/schemas/OrderStatus'}
+        paymentStatus: {$ref: '#/components/schemas/PaymentStatus'}
+        totalAmount: {type: number}
+        customRequestId: {type: [integer, 'null'], format: int64}
+    StaffOrderResponseSummaryPage:
+      allOf:
+        - {$ref: '#/components/schemas/PageInfo'}
+        - type: object
+          required:
+            - content
+          properties:
+            content:
+              type: array
+              items: {$ref: '#/components/schemas/StaffOrderResponseSummary'}
+    StaffOrderUpdateRequestPayment:
+      type: object
+      required:
+        - paymentStatus
+      properties:
+        paymentStatus:
+          type: string
+          enum:
+            - PAID
+          description: Xác nhận đã thanh toán.
+    StaffOrderUpdateRequestStatus:
+      type: object
+      required:
+        - status
+      properties:
+        status: {$ref: '#/components/schemas/OrderStatus'}
+        trackingCode: {type: [string, 'null'], maxLength: 100}
+    StaffProductInput:
+      type: object
+      required:
+        - name
+        - categoryId
+        - price
+        - stockQuantity
+      properties:
+        name:
+          type: string
+          maxLength: 200
+          minLength: 1
+          pattern: \S
+        categoryId: {type: integer, format: int64}
+        brand: {type: [string, 'null'], maxLength: 100}
+        layout: {type: [string, 'null'], maxLength: 20}
+        switchType: {type: [string, 'null'], maxLength: 30}
+        price: {type: integer, minimum: 1, format: int64, maximum: 999999999999}
+        stockQuantity: {type: integer, format: int32, minimum: 0}
+        description: {type: [string, 'null'], maxLength: 16000}
+        specs:
+          type:
+            - string
+            - 'null'
+          maxLength: 16000
+          description: Chuỗi chứa JSON object mô tả thông số.
+        image: {type: string, format: binary}
+    StaffProductResponse:
+      type: object
+      required:
+        - id
+        - name
+        - brand
+        - categoryId
+        - categoryName
+        - layout
+        - switchType
+        - price
+        - stockQuantity
+        - description
+        - specs
+        - imageUrl
+        - status
+      properties:
+        id: {type: integer, format: int64}
+        name: {type: string}
+        brand: {type: [string, 'null']}
+        categoryId: {type: [integer, 'null'], format: int64}
+        categoryName: {type: string}
+        layout: {type: [string, 'null']}
+        switchType: {type: [string, 'null']}
+        price: {type: number}
+        stockQuantity: {type: integer, format: int32}
+        description: {type: [string, 'null']}
+        specs:
+          type:
+            - string
+            - 'null'
+          description: Thông số dạng chuỗi chứa JSON.
+        imageUrl: {type: [string, 'null']}
+        status: {$ref: '#/components/schemas/VisibilityStatus'}
+    StaffProductResponsePage:
+      allOf:
+        - {$ref: '#/components/schemas/PageInfo'}
+        - type: object
+          required:
+            - content
+          properties:
+            content:
+              type: array
+              items: {$ref: '#/components/schemas/StaffProductResponse'}
+    StockUpdateInput:
+      type: object
+      required:
+        - stockQuantity
+      properties:
+        stockQuantity: {type: integer, format: int32, minimum: 0}
+    UpdateCartItemRequest:
+      type: object
+      required:
+        - quantity
+      properties:
+        quantity: {type: integer, format: int32, minimum: 1}
+    UpdateOrderItemQuantityRequest:
+      type: object
+      required:
+        - quantity
+      properties:
+        quantity: {type: integer, format: int32, minimum: 1}
+    UpdateProductInput:
+      type: object
+      required:
+        - name
+        - categoryId
+        - price
+      properties:
+        name:
+          type: string
+          maxLength: 200
+          minLength: 1
+          pattern: \S
+        categoryId: {type: integer, format: int64}
+        brand: {type: [string, 'null'], maxLength: 100}
+        layout: {type: [string, 'null'], maxLength: 20}
+        switchType: {type: [string, 'null'], maxLength: 30}
+        price: {type: integer, minimum: 1, format: int64, maximum: 999999999999}
+        description: {type: [string, 'null'], maxLength: 16000}
+        specs:
+          type:
+            - string
+            - 'null'
+          maxLength: 16000
+          description: Chuỗi chứa JSON object mô tả thông số.
+        image: {type: string, format: binary}
+    UpdateProfileRequest:
+      type: object
+      properties:
+        fullName: {type: [string, 'null']}
+        email: {type: [string, 'null'], format: email}
+        phone: {type: [string, 'null']}
+        address: {type: [string, 'null']}
+    UserResponse:
+      type: object
+      required:
+        - id
+        - fullName
+        - email
+        - phone
+        - address
+        - role
+        - enabled
+      properties:
+        id: {type: integer, format: int64}
+        fullName: {type: string}
+        email: {type: string}
+        phone: {type: [string, 'null']}
+        address: {type: [string, 'null']}
+        role: {$ref: '#/components/schemas/Role'}
+        enabled: {type: boolean}
+    VietQrRecipient:
+      type: object
+      required:
+        - bankBin
+        - accountNumber
+      properties:
+        bankBin:
+          type: string
+          description: Mã ngân hàng gồm 6 chữ số.
+          pattern: ^[0-9]{6}$
+        accountNumber:
+          type: string
+          description: Số tài khoản dạng chuỗi từ 1 đến 32 chữ số.
+          pattern: ^[0-9]{1,32}$
+    VisibilityStatus:
+      type: string
+      enum:
+        - ACTIVE
+        - HIDDEN
