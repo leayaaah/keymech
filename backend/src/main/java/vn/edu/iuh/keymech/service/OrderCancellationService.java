@@ -34,6 +34,9 @@ public class OrderCancellationService {
 
     @Transactional(propagation = Propagation.MANDATORY)
     public void cancelLocked(Order order) {
+        if (order.getCustomRequest() != null) {
+            throw new BusinessException("ORDER_NOT_CANCELLABLE", "Không thể hủy đơn Custom sau khi đã chốt báo giá");
+        }
         if (order.getPaymentStatus() != PaymentStatus.UNPAID) {
             throw new BusinessException("PAYMENT_NOT_EDITABLE", "Không thể hủy đơn đã thanh toán");
         }
@@ -51,7 +54,8 @@ public class OrderCancellationService {
     }
 
     static boolean canCustomerCancel(Order order) {
-        return order.getStatus() == OrderStatus.NEW && order.getPaymentStatus() == PaymentStatus.UNPAID;
+        return order.getCustomRequest() == null && order.getStatus() == OrderStatus.NEW
+            && order.getPaymentStatus() == PaymentStatus.UNPAID;
     }
 
     static boolean isAwaitingTimedPayment(Order order) {

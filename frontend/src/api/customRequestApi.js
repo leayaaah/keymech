@@ -20,8 +20,8 @@ export const customRequestApi = {
     return axiosClient.get(`/custom-requests/my/${encodeURIComponent(id)}`);
   },
 
-  acceptQuote(id, { quotedPrice }) {
-    return axiosClient.put(`/custom-requests/my/${encodeURIComponent(id)}/accept`, { quotedPrice });
+  acceptQuote(id, shippingConfirmation) {
+    return axiosClient.put(`/custom-requests/my/${encodeURIComponent(id)}/accept`, shippingConfirmation);
   },
 
   decline(id, { note } = {}) {

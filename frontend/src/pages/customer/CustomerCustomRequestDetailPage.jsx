@@ -7,7 +7,7 @@ import formatVND from '../../utils/formatVND';
 import CustomConfigurationSummary from '../../components/CustomConfigurationSummary';
 import StatusStepper from '../../components/StatusStepper';
 import { formatDateTime } from '../../utils/formatDate';
-import { customStatusLabels } from '../../utils/orderLabels';
+import { customStatusLabels, orderStatusLabels } from '../../utils/orderLabels';
 import { getFeatureErrorMessage } from '../../utils/apiError';
 import { toast } from '../../utils/toast';
 import '../../styles/auth.css';
@@ -69,16 +69,28 @@ export function CustomerCustomRequestDetailPage() {
     };
   }, [id, reloadKey]);
 
-  const handleAccept = async () => {
+  const handleAccept = async (event) => {
+    event.preventDefault();
     if (!req || acting) return;
+    const fields = new FormData(event.currentTarget);
+    const receiverName = fields.get('receiverName').trim();
+    const receiverPhone = fields.get('receiverPhone').trim();
+    const shippingAddress = fields.get('shippingAddress').trim();
+    if (!receiverName || !receiverPhone || !shippingAddress) {
+      toast.error('Vui lòng điền đầy đủ thông tin người nhận.');
+      return;
+    }
     setActing(true);
     try {
       const updated = await customRequestApi.acceptQuote(req.id, {
         quotedPrice: req.quotedPrice,
+        receiverName,
+        receiverPhone,
+        shippingAddress,
       });
       setReq(updated);
       setModal(null);
-      toast.success('Đã xác nhận đồng ý báo giá!');
+      toast.success('Đã chốt báo giá và tạo đơn hàng.');
     } catch (err) {
       const code = err?.response?.data?.error;
       if (err?.response?.status === 409 && code === 'QUOTE_CHANGED') {
@@ -153,7 +165,18 @@ export function CustomerCustomRequestDetailPage() {
         </div>
       </div>
 
-      <StatusStepper type="custom" status={req.status} />
+      <StatusStepper type="custom" status={req.status} linkedDelivery={Boolean(req.linkedOrder)} />
+
+      {req.linkedOrder && (
+        <section className="km-account-card">
+          <h2>Đơn hàng giao bàn phím</h2>
+          <Link to={`/customer/orders/${req.linkedOrder.id}`} className="km-auth-link">
+            Xem đơn {req.linkedOrder.orderCode}
+          </Link>
+          <p>{orderStatusLabels[req.linkedOrder.status]}</p>
+          {req.linkedOrder.trackingCode && <p>Mã vận đơn {req.linkedOrder.trackingCode}</p>}
+        </section>
+      )}
 
       {quoteChangedError && (
         <div role="alert" className="km-alert-error" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
@@ -217,6 +240,7 @@ export function CustomerCustomRequestDetailPage() {
               <div className="km-quote-amount">
                 {formatVND(req.quotedPrice)}
               </div>
+              <p className="km-field-hint">Tổng tiền đã gồm công lắp và phí giao. Thanh toán khi nhận hàng.</p>
               {req.quoteNote && (
                 <p style={{ margin: 0, fontSize: 'var(--text-sm)', color: 'var(--color-text)', lineHeight: 1.5 }}>
                   {req.quoteNote}
@@ -300,23 +324,38 @@ export function CustomerCustomRequestDetailPage() {
       {/* Modals (Figma 3:4507, 3:4518, 3:4529) */}
       {modal && (
         <div className="km-modal-backdrop" role="dialog" aria-modal="true">
-          <div className="km-modal">
+          <div className="km-modal" style={{ maxHeight: '90dvh', overflowY: 'auto' }}>
             {modal === 'accept' && (
-              <>
-                <h2>Đồng ý báo giá?</h2>
+              <form onSubmit={handleAccept}>
+                <h2>Xác nhận giao hàng</h2>
                 <p className="km-auth-subtitle">
-                  Bạn xác nhận đồng ý mức báo giá <strong className="km-tabular">{formatVND(req.quotedPrice)}</strong> cho yêu cầu{' '}
-                  <strong>{req.requestCode}</strong>?
+                  Thanh toán <strong>{formatVND(req.quotedPrice)}</strong> khi nhận hàng. Giá đã gồm phí giao.
+                  Sau khi xác nhận, bạn không thể hủy đơn Custom.
                 </p>
+                <div className="km-field">
+                  <label htmlFor="custom-receiver-name" className="km-label">Tên người nhận</label>
+                  <input id="custom-receiver-name" name="receiverName" className="km-input"
+                    autoComplete="shipping name" maxLength={100} required disabled={acting} />
+                </div>
+                <div className="km-field">
+                  <label htmlFor="custom-receiver-phone" className="km-label">Số điện thoại</label>
+                  <input id="custom-receiver-phone" name="receiverPhone" className="km-input" type="tel"
+                    autoComplete="shipping tel" maxLength={15} required disabled={acting} />
+                </div>
+                <div className="km-field">
+                  <label htmlFor="custom-shipping-address" className="km-label">Địa chỉ giao hàng</label>
+                  <textarea id="custom-shipping-address" name="shippingAddress" className="km-textarea" rows={2}
+                    autoComplete="shipping street-address" maxLength={255} required disabled={acting} />
+                </div>
                 <div className="km-modal-actions">
                   <button type="button" className="km-btn km-btn-soft" onClick={() => setModal(null)} disabled={acting}>
                     Quay lại
                   </button>
-                  <button type="button" className="km-btn km-btn-primary" onClick={handleAccept} disabled={acting}>
-                    {acting ? 'Đang xác nhận...' : 'Xác nhận đồng ý'}
+                  <button type="submit" className="km-btn km-btn-primary" disabled={acting}>
+                    {acting ? 'Đang xác nhận...' : 'Chốt báo giá và đặt đơn'}
                   </button>
                 </div>
-              </>
+              </form>
             )}
 
             {modal === 'decline' && (

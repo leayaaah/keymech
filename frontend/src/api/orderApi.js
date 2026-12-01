@@ -13,6 +13,9 @@ export const orderApi = {
   cancelMine(id) {
     return axiosClient.put(`/orders/my/${encodeURIComponent(id)}/cancel`);
   },
+  reorder(id) {
+    return axiosClient.post(`/orders/my/${encodeURIComponent(id)}/reorder`);
+  },
   getPaymentDemoConfig() {
     return axiosClient.get('/config/payment-demo');
   },

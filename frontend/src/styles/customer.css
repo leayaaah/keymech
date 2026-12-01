@@ -282,13 +282,6 @@
   gap: var(--space-3);
 }
 
-.km-order-rebuy {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  color: var(--color-text-muted);
-}
-
 .km-form-row-2 {
   display: grid;
   grid-template-columns: 1fr 1fr;

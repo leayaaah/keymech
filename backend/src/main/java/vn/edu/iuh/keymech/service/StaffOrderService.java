@@ -31,13 +31,15 @@ public class StaffOrderService {
     private final OrderStockRepository stock;
     private final BankPaymentService payments;
     private final OrderCancellationService cancellations;
+    private final CustomRequestService customRequests;
 
     public StaffOrderService(OrderRepository orders, OrderStockRepository stock, BankPaymentService payments,
-                             OrderCancellationService cancellations) {
+                             OrderCancellationService cancellations, CustomRequestService customRequests) {
         this.orders = orders;
         this.stock = stock;
         this.payments = payments;
         this.cancellations = cancellations;
+        this.customRequests = customRequests;
     }
 
     @Transactional(readOnly = true)
@@ -74,6 +76,9 @@ public class StaffOrderService {
             throw invalid("Số lượng phải là số nguyên dương");
         }
         Order order = lockedOrder(id);
+        if (order.getCustomRequest() != null) {
+            throw new BusinessException("ORDER_NOT_EDITABLE", "Không thể sửa cấu hình của đơn Custom đã chốt báo giá");
+        }
         OrderItem line = order.getItems().stream()
             .filter(item -> item.getId().equals(itemId))
             .findFirst()
@@ -108,7 +113,7 @@ public class StaffOrderService {
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public StaffOrderResponse updateStatus(long id, OrderStatus next) {
+    public StaffOrderResponse updateStatus(long id, OrderStatus next, String trackingCode, long actorId) {
         Order order = lockedOrder(id);
         if (!permitsTransition(order.getStatus(), next)) {
             throw new BusinessException("INVALID_TRANSITION", "Không thể chuyển đơn sang trạng thái yêu cầu");
@@ -120,6 +125,17 @@ public class StaffOrderService {
         if (OrderCancellationService.isAwaitingTimedPayment(order)) {
             throw new BusinessException("PAYMENT_REQUIRED", "Vui lòng xác nhận thanh toán trước khi xác nhận đơn");
         }
+        boolean customOrder = order.getCustomRequest() != null;
+        if (trackingCode != null && (!customOrder || next != OrderStatus.SHIPPING)) {
+            throw invalid("Mã vận đơn chỉ được nhập khi chuyển đơn Custom sang đang giao");
+        }
+        if (customOrder) {
+            if (next == OrderStatus.COMPLETED && order.getPaymentStatus() != PaymentStatus.PAID) {
+                throw new BusinessException("PAYMENT_REQUIRED", "Vui lòng xác nhận đã thu COD trước khi hoàn thành đơn");
+            }
+            customRequests.updateDelivery(order, next, actorId);
+            if (trackingCode != null && !trackingCode.isBlank()) order.setTrackingCode(trackingCode.strip());
+        }
         order.setStatus(next);
         return toDetail(order);
     }
@@ -127,6 +143,9 @@ public class StaffOrderService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public StaffOrderResponse updatePayment(long id, PaymentStatus next) {
         Order order = lockedOrder(id);
+        if (order.getCustomRequest() != null && order.getStatus() != OrderStatus.SHIPPING) {
+            throw new BusinessException("PAYMENT_NOT_EDITABLE", "Chỉ xác nhận đã thu COD khi đơn Custom đang giao");
+        }
         payments.confirmFromStaff(order, next);
         return toDetail(order);
     }
@@ -146,17 +165,21 @@ public class StaffOrderService {
 
     private StaffOrderResponse.Summary toSummary(Order order) {
         var customer = order.getUser();
+        var customRequest = order.getCustomRequest();
         return new StaffOrderResponse.Summary(order.getId(), order.getOrderCode(), customer.getId(),
             customer.getFullName(), customer.getEmail(), order.getOrderDate(), order.getStatus(),
-            order.getPaymentStatus(), order.getTotalAmount());
+            order.getPaymentStatus(), order.getTotalAmount(), customRequest == null ? null : customRequest.getId());
     }
 
     private StaffOrderResponse toDetail(Order order) {
         var customer = order.getUser();
+        var customRequest = order.getCustomRequest();
         return new StaffOrderResponse(order.getId(), order.getOrderCode(), customer.getId(), customer.getFullName(),
             customer.getEmail(), order.getOrderDate(), order.getReceiverName(), order.getReceiverPhone(),
             order.getShippingAddress(), order.getPaymentMethod(), order.getPaymentStatus(),
-            order.getStatus(), order.getTotalAmount(), OrderLineResponse.fromItems(order.getItems()));
+            order.getStatus(), order.getTotalAmount(), OrderLineResponse.fromItems(order.getItems()),
+            customRequest == null ? null : customRequest.getId(), customRequest == null ? null : customRequest.getStatus(),
+            order.getTrackingCode());
     }
 
     private static BigDecimal lineTotal(OrderItem item, int quantity) {

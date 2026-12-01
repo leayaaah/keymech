@@ -21,7 +21,8 @@ export const customStatusLabels = {
   QUOTED: 'Đã báo giá',
   ACCEPTED: 'Khách đã đồng ý',
   IN_PROGRESS: 'Đang lắp ráp',
-  COMPLETED: 'Hoàn thành',
+  READY_TO_SHIP: 'Đã lắp xong',
+  COMPLETED: 'Đã bàn giao',
   REJECTED: 'Từ chối',
   CANCELLED: 'Đã hủy',
 };

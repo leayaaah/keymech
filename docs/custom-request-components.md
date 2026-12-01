@@ -11,6 +11,13 @@ Customer chọn một kit gồm vỏ, plate và PCB, một mẫu switch, một b
 
 Khi trạng thái thay đổi, hệ thống gửi email bất đồng bộ cho chủ yêu cầu sau khi giao dịch và lịch sử đã commit. Email có trạng thái mới và ghi chú nếu Staff hoặc Admin đã nhập. Lưu báo giá nháp không gửi email.
 
+## Chốt báo giá và giao hàng
+
+- `PUT /api/custom-requests/my/{id}/accept` nhận `quotedPrice`, `receiverName`, `receiverPhone` và `shippingAddress`. Giá báo là tổng COD đã gồm công lắp và phí giao. Khách phải gửi đúng giá đang xem. Nếu xác nhận thành công, hệ thống trừ tồn và tạo một đơn `CONFIRMED` trong cùng giao dịch. Gửi lại cùng giá sau khi đã tạo đơn trả về yêu cầu có đơn liên kết. Thiếu tồn trả `409 OUT_OF_STOCK` và giữ trạng thái `QUOTED`.
+- Chi tiết Custom trả `linkedOrder` gồm `id`, `orderCode`, `status` và `trackingCode`, hoặc `null` nếu chưa có đơn. Yêu cầu không có bản chụp linh kiện không thể tạo đơn tự động.
+- Staff chuyển `ACCEPTED → IN_PROGRESS → READY_TO_SHIP`. Từ khi khách chấp nhận, không thể hủy yêu cầu hoặc hủy/sửa số lượng của đơn liên kết. Staff cập nhật `SHIPPING` trên đơn sau khi lắp xong và có thể gửi kèm `trackingCode` (tối đa 100 ký tự). Khi Staff xác nhận đã thu COD và chuyển đơn sang `COMPLETED`, Custom chuyển sang `COMPLETED` trong cùng giao dịch.
+- Yêu cầu đã được chấp nhận trước khi có đơn liên kết tiếp tục luồng bàn giao thủ công. Yêu cầu lịch sử đã hoàn tất giữ nguyên dữ liệu.
+
 ## Thông số bắt buộc trong `products.specs`
 
 | Sản phẩm | Thông số dùng để kiểm tra |
@@ -46,4 +53,4 @@ Xem chi tiết bằng `docker compose logs db-setup`. Seed demo dùng cho local 
 
 Nếu volume đã có mật khẩu root riêng, đặt `MARIADB_ROOT_PASSWORD` trong `.env` bằng mật khẩu hiện có để Compose kết nối và chạy SQL. Nếu backend đang dùng `DB_USERNAME=root`, `DB_PASSWORD` cũng cần khớp mật khẩu root hiện có.
 
-Postman collection dùng biến `baseUrl`, `customerEmail`, `customerPassword`. Chạy trên môi trường thử nghiệm vì collection tạo một yêu cầu `PENDING`.
+Postman collection dùng `baseUrl`, `customerEmail`, `customerPassword`. Thêm `staffEmail` và `staffPassword` để chạy tiếp từ báo giá đến thu COD và giao xong. Chạy trên môi trường thử nghiệm vì luồng đầy đủ tạo đơn và trừ tồn kho.

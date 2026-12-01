@@ -3,7 +3,6 @@ package vn.edu.iuh.keymech.service;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -102,6 +101,24 @@ public class CartService {
         return getCart(session);
     }
 
+    @Transactional(readOnly = true)
+    public void addOrderItems(Map<Long, Integer> quantities, HttpSession session) {
+        var nextCart = getCartSnapshot(session);
+        for (var entry : quantities.entrySet()) {
+            Product product = productService.findById(entry.getKey());
+            if (product.getStatus() != VisibilityStatus.ACTIVE
+                    || product.getCategory().getStatus() != VisibilityStatus.ACTIVE) {
+                throw new BusinessException("PRODUCT_UNAVAILABLE", product.getName() + " hiện không còn được bán.");
+            }
+            int current = nextCart.getOrDefault(entry.getKey(), 0);
+            if (entry.getValue() > product.getStockQuantity() - current) {
+                throw new BusinessException("OUT_OF_STOCK", product.getName() + " không đủ hàng để mua lại.");
+            }
+            nextCart.put(entry.getKey(), current + entry.getValue());
+        }
+        session.setAttribute(SessionKeys.CART, nextCart);
+    }
+
     /**
      * Cập nhật số lượng một mặt hàng.
      */
@@ -161,7 +178,7 @@ public class CartService {
     @SuppressWarnings("unchecked")
     public Map<Long, Integer> getCartSnapshot(HttpSession session) {
         Map<Long, Integer> cart = (Map<Long, Integer>) session.getAttribute(SessionKeys.CART);
-        return cart == null ? new HashMap<>() : new HashMap<>(cart);
+        return cart == null ? new LinkedHashMap<>() : new LinkedHashMap<>(cart);
     }
 
     @SuppressWarnings("unchecked")

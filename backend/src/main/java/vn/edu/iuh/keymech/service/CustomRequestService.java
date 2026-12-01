@@ -1,6 +1,6 @@
 package vn.edu.iuh.keymech.service;
 
-import java.math.BigDecimal;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -13,6 +13,8 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import vn.edu.iuh.keymech.dto.CustomRequestInput;
 import vn.edu.iuh.keymech.dto.CustomRequestResponse;
@@ -22,12 +24,20 @@ import vn.edu.iuh.keymech.exception.ResourceNotFoundException;
 import vn.edu.iuh.keymech.model.CustomRequest;
 import vn.edu.iuh.keymech.model.CustomRequestComponent;
 import vn.edu.iuh.keymech.model.CustomRequestHistory;
+import vn.edu.iuh.keymech.model.Order;
+import vn.edu.iuh.keymech.model.OrderItem;
 import vn.edu.iuh.keymech.model.Product;
 import vn.edu.iuh.keymech.model.enums.CustomStatus;
+import vn.edu.iuh.keymech.model.enums.OrderStatus;
+import vn.edu.iuh.keymech.model.enums.PaymentMethod;
+import vn.edu.iuh.keymech.model.enums.VisibilityStatus;
 import vn.edu.iuh.keymech.repository.CustomRequestHistoryRepository;
 import vn.edu.iuh.keymech.repository.CustomRequestRepository;
+import vn.edu.iuh.keymech.repository.OrderRepository;
+import vn.edu.iuh.keymech.repository.OrderStockRepository;
 import vn.edu.iuh.keymech.repository.ProductRepository;
 import vn.edu.iuh.keymech.repository.UserRepository;
+import vn.edu.iuh.keymech.util.CodeGenerator;
 
 import static vn.edu.iuh.keymech.model.enums.CustomStatus.*;
 
@@ -38,14 +48,17 @@ public class CustomRequestService {
     private static final Map<CustomStatus, Set<CustomStatus>> TRANSITIONS = Map.of(
             PENDING, Set.of(QUOTED, REJECTED, CANCELLED),
             QUOTED, Set.of(ACCEPTED, CANCELLED),
-            ACCEPTED, Set.of(IN_PROGRESS, CANCELLED),
-            IN_PROGRESS, Set.of(COMPLETED, CANCELLED));
+            ACCEPTED, Set.of(IN_PROGRESS),
+            IN_PROGRESS, Set.of(READY_TO_SHIP, COMPLETED),
+            READY_TO_SHIP, Set.of(COMPLETED));
 
     private final CustomRequestRepository requests;
     private final CustomRequestHistoryRepository history;
     private final UserRepository users;
     private final ProductRepository products;
     private final CustomCatalogService catalog;
+    private final OrderRepository orders;
+    private final OrderStockRepository stock;
     private final ApplicationEventPublisher events;
 
     @Transactional
@@ -87,16 +100,55 @@ public class CustomRequestService {
         return detail(requests.findById(id).orElseThrow(this::notFound), true);
     }
 
-    @Transactional
-    public CustomRequestResponse accept(long userId, long id, BigDecimal quotedPrice) {
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public CustomRequestResponse accept(long userId, long id, CustomRequestInput.Accept input) {
         CustomRequest request = lockMine(id, userId);
-        if (request.getStatus() != QUOTED)
-            throw invalidTransition();
-        if (request.getQuotedPrice() == null || request.getQuotedPrice().compareTo(quotedPrice) != 0) {
+        Order existingOrder = orders.findByCustomRequestId(id).orElse(null);
+        if (request.getStatus() != QUOTED && existingOrder == null) throw invalidTransition();
+        if (request.getQuotedPrice() == null || request.getQuotedPrice().compareTo(input.quotedPrice()) != 0) {
             throw new BusinessException("QUOTE_CHANGED", "Báo giá đã thay đổi. Vui lòng tải lại.");
         }
+        if (existingOrder != null) return detail(request, false, existingOrder);
+
+        Order order = createOrder(request, input);
         transition(request, ACCEPTED, "Khách đồng ý báo giá.", userId);
-        return detail(request, false);
+        return detail(request, false, order);
+    }
+
+    private Order createOrder(CustomRequest request, CustomRequestInput.Accept input) {
+        if (request.getComponents().isEmpty()) {
+            throw new BusinessException("CUSTOM_COMPONENT_UNAVAILABLE",
+                    "Yêu cầu cũ chưa có danh sách linh kiện. Vui lòng tạo yêu cầu Custom mới.");
+        }
+
+        Order order = new Order();
+        order.setOrderCode(CodeGenerator.orderCode());
+        order.setUser(request.getUser());
+        order.setCustomRequest(request);
+        order.setReceiverName(input.receiverName().strip());
+        order.setReceiverPhone(input.receiverPhone().strip());
+        order.setShippingAddress(input.shippingAddress().strip());
+        order.setPaymentMethod(PaymentMethod.COD);
+        order.setStatus(OrderStatus.CONFIRMED);
+        order.setTotalAmount(request.getQuotedPrice());
+
+        // Cùng thứ tự khóa sản phẩm với checkout để tránh tranh chấp giữa các đơn.
+        var components = request.getComponents().stream()
+                .sorted(Comparator.comparing(CustomRequestComponent::productId)).toList();
+        for (var component : components) {
+            var product = stock.findForCheckout(component.productId())
+                    .filter(part -> part.getCategory().getStatus() == VisibilityStatus.ACTIVE)
+                    .orElseThrow(this::outOfStock);
+            if (stock.decreaseStock(component.productId(), component.quantity()) != 1) throw outOfStock();
+
+            OrderItem item = new OrderItem();
+            item.setOrder(order);
+            item.setProduct(product);
+            item.setQuantity(component.quantity());
+            item.setUnitPrice(component.unitPrice());
+            order.getItems().add(item);
+        }
+        return orders.save(order);
     }
 
     @Transactional
@@ -130,8 +182,23 @@ public class CustomRequestService {
             throw new BusinessException(HttpStatus.FORBIDDEN, "FORBIDDEN", "Chỉ khách hàng được đồng ý báo giá.");
         }
         CustomRequest request = requests.lockById(id).orElseThrow(this::notFound);
+        Order order = orders.findByCustomRequestId(id).orElse(null);
+        if ((input.status() == COMPLETED && order != null) || (input.status() == READY_TO_SHIP && order == null)) {
+            throw invalidTransition();
+        }
         transition(request, input.status(), input.note(), actorId);
-        return detail(request, true);
+        return detail(request, true, order);
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void updateDelivery(Order order, OrderStatus next, long actorId) {
+        CustomRequest request = requests.lockById(order.getCustomRequest().getId()).orElseThrow(this::notFound);
+        if (request.getStatus() != READY_TO_SHIP) {
+            throw new BusinessException("CUSTOM_NOT_READY", "Bàn phím Custom chưa hoàn tất lắp ráp.");
+        }
+        if (next == OrderStatus.COMPLETED) {
+            transition(request, COMPLETED, "Đơn hàng đã giao thành công.", actorId);
+        }
     }
 
     private void transition(CustomRequest request, CustomStatus next, String note, long actorId) {
@@ -166,6 +233,10 @@ public class CustomRequestService {
     }
 
     private CustomRequestResponse detail(CustomRequest request, boolean staffView) {
+        return detail(request, staffView, orders.findByCustomRequestId(request.getId()).orElse(null));
+    }
+
+    private CustomRequestResponse detail(CustomRequest request, boolean staffView, Order order) {
         List<Long> ids = request.getComponents().stream()
                 .map(CustomRequestComponent::productId)
                 .distinct()
@@ -180,11 +251,12 @@ public class CustomRequestService {
         }
         return CustomRequestResponse.from(request,
                 history.findByCustomRequestIdOrderByChangedAtDescIdDesc(request.getId()),
-                staffView, true, imageUrls);
+                staffView, true, imageUrls, order);
     }
 
     private PageResponse<CustomRequestResponse> summarize(Page<CustomRequest> page, boolean staffView) {
-        return PageResponse.of(page.map(request -> CustomRequestResponse.from(request, List.of(), staffView, false)));
+        return PageResponse.of(page.map(request ->
+                CustomRequestResponse.from(request, List.of(), staffView, false, Map.of(), null)));
     }
 
     private static String truncate(String value, int length) {
@@ -199,6 +271,10 @@ public class CustomRequestService {
 
     private BusinessException invalidTransition() {
         return new BusinessException("INVALID_TRANSITION", "Không thể thực hiện thao tác ở trạng thái hiện tại.");
+    }
+
+    private BusinessException outOfStock() {
+        return new BusinessException("OUT_OF_STOCK", "Một hoặc nhiều linh kiện không còn đủ hàng để chốt báo giá.");
     }
 
     private ResourceNotFoundException notFound() {

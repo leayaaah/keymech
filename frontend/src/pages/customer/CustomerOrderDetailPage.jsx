@@ -4,6 +4,7 @@ import { orderApi } from '../../api/orderApi';
 import ErrorState from '../../components/ErrorState';
 import Loading from '../../components/Loading';
 import ProductThumbnail from '../../components/ProductThumbnail';
+import ReorderButton from '../../components/ReorderButton';
 import StatusStepper from '../../components/StatusStepper';
 import { formatDateTime } from '../../utils/formatDate';
 import formatVND from '../../utils/formatVND';
@@ -35,10 +36,11 @@ function OrderPaymentStatus({ order }) {
   );
 }
 
-function OrderItems({ items = [], showUnitPrice = false }) {
+function OrderItems({ items = [], showUnitPrice = false, isCustom = false }) {
   return (
     <section className="km-account-card km-order-items">
       <h2>Sản phẩm trong đơn ({items.length})</h2>
+      {isCustom && <p className="km-field-hint">Đơn giá và thành tiền linh kiện dùng để tham chiếu.</p>}
       <ul className="km-spec-list">
         {items.map((item) => (
           <li key={item.id} className="km-spec-line">
@@ -60,10 +62,10 @@ function OrderItems({ items = [], showUnitPrice = false }) {
   );
 }
 
-function OrderTotal({ amount }) {
+function OrderTotal({ amount, isCustom = false }) {
   return (
     <div className="km-order-grand-total">
-      <strong>Tổng thanh toán</strong>
+      <strong>{isCustom ? 'Giá chốt gồm công lắp và phí giao' : 'Tổng thanh toán'}</strong>
       <strong className="km-tabular">{formatVND(amount)}</strong>
     </div>
   );
@@ -231,7 +233,7 @@ function OrderDetail({ id, success }) {
             {orderStatusLabels[order.status] || order.status}
           </span>
         </div>
-        <StatusStepper type="order" status={order.status} />
+        <StatusStepper type="order" status={order.status} linkedDelivery={order.customRequestId != null} />
       </header>
 
       {order.status === 'CANCELLED' && (
@@ -242,8 +244,14 @@ function OrderDetail({ id, success }) {
 
       {paymentPanel}
 
-      {(order.canCancel || cancelError) && (
+      {(order.canCancel || cancelError || order.customRequestId || order.status === 'COMPLETED') && (
         <section className="km-account-card" aria-label="Thao tác đơn hàng">
+          {order.customRequestId && (
+            <Link className="km-auth-link" to={`/customer/custom-requests/${order.customRequestId}`}>
+              Xem tiến độ lắp ráp Custom
+            </Link>
+          )}
+          {order.status === 'COMPLETED' && <ReorderButton orderId={order.id} />}
           {cancelError && <p className="km-alert-error" role="alert">{cancelError}</p>}
           {order.canCancel && (confirmCancel ? (
             <div>
@@ -271,6 +279,7 @@ function OrderDetail({ id, success }) {
               <div><dt>Họ tên</dt><dd>{order.receiverName}</dd></div>
               <div><dt>Số điện thoại</dt><dd className="km-tabular">{order.receiverPhone}</dd></div>
               <div className="km-order-address"><dt>Địa chỉ giao hàng</dt><dd>{order.shippingAddress}</dd></div>
+              {order.trackingCode && <div><dt>Mã vận đơn</dt><dd>{order.trackingCode}</dd></div>}
             </dl>
           </section>
 
@@ -286,10 +295,10 @@ function OrderDetail({ id, success }) {
         </div>
 
         <div className="km-order-detail-column">
-          <OrderItems items={order.items ?? []} showUnitPrice />
+          <OrderItems items={order.items ?? []} showUnitPrice isCustom={order.customRequestId != null} />
           <section className="km-account-card">
             <h2>Tóm tắt thanh toán</h2>
-            <OrderTotal amount={order.totalAmount} />
+            <OrderTotal amount={order.totalAmount} isCustom={order.customRequestId != null} />
           </section>
         </div>
       </div>

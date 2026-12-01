@@ -9,7 +9,9 @@ import java.util.Set;
 import vn.edu.iuh.keymech.model.CustomRequest;
 import vn.edu.iuh.keymech.model.CustomRequestComponent;
 import vn.edu.iuh.keymech.model.CustomRequestHistory;
+import vn.edu.iuh.keymech.model.Order;
 import vn.edu.iuh.keymech.model.enums.CustomStatus;
+import vn.edu.iuh.keymech.model.enums.OrderStatus;
 import vn.edu.iuh.keymech.model.enums.Role;
 
 public record CustomRequestResponse(
@@ -17,20 +19,16 @@ public record CustomRequestResponse(
         String layout, String switchType, String switchName, String caseMaterial, String keycapSet,
         String ledType, boolean lubeSwitch, boolean hotSwap, BigDecimal budget, String note,
         CustomStatus status, BigDecimal quotedPrice, String quoteNote, LocalDateTime createdAt,
-        List<History> history, List<Component> components) {
+        List<History> history, List<Component> components, LinkedOrder linkedOrder) {
 
     public static final String SWITCH_SEPARATOR = " • ";
     private static final Set<CustomStatus> PUBLISHED_STATUSES = Set.of(
-            CustomStatus.QUOTED, CustomStatus.ACCEPTED, CustomStatus.IN_PROGRESS, CustomStatus.COMPLETED);
-
-    public static CustomRequestResponse from(CustomRequest request, List<CustomRequestHistory> history,
-                                             boolean staffView, boolean includeComponents) {
-        return from(request, history, staffView, includeComponents, Map.of());
-    }
+            CustomStatus.QUOTED, CustomStatus.ACCEPTED, CustomStatus.IN_PROGRESS,
+            CustomStatus.READY_TO_SHIP, CustomStatus.COMPLETED);
 
     public static CustomRequestResponse from(CustomRequest request, List<CustomRequestHistory> history,
                                              boolean staffView, boolean includeComponents,
-                                             Map<Long, String> imageUrls) {
+                                             Map<Long, String> imageUrls, Order order) {
         boolean showQuote = staffView || PUBLISHED_STATUSES.contains(request.getStatus());
         String[] switchParts = request.getSwitchType().split(SWITCH_SEPARATOR, 2);
         String quoteNote = history.stream()
@@ -45,8 +43,12 @@ public record CustomRequestResponse(
                 history.stream().filter(entry -> entry.getOldStatus() != entry.getNewStatus()).map(History::from).toList(),
                 includeComponents ? request.getComponents().stream()
                         .sorted(Comparator.comparing(CustomRequestComponent::slot))
-                        .map(part -> Component.from(part, imageUrls.get(part.productId()))).toList() : List.of());
+                        .map(part -> Component.from(part, imageUrls.get(part.productId()))).toList() : List.of(),
+                order == null ? null : new LinkedOrder(order.getId(), order.getOrderCode(), order.getStatus(),
+                        order.getTrackingCode()));
     }
+
+    public record LinkedOrder(Long id, String orderCode, OrderStatus status, String trackingCode) {}
 
     public record Component(CustomRequestComponent.Slot slot, Long productId, String name, int quantity,
                             BigDecimal unitPrice, String imageUrl) {
