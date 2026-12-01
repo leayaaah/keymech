@@ -32,6 +32,13 @@ public class Order {
     @JoinColumn(name = "user_id", nullable = false)
     private User user;
 
+    @OneToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "custom_request_id", unique = true)
+    private CustomRequest customRequest;
+
+    @Column(name = "tracking_code", length = 100)
+    private String trackingCode;
+
     @Column(name = "receiver_name", nullable = false, length = 100)
     private String receiverName;
 

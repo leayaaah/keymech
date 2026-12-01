@@ -25,6 +25,7 @@ public interface OrderRepository extends Repository<Order, Long> {
     @EntityGraph(attributePaths = "items.product")
     Optional<Order> findByIdAndUserId(Long id, Long userId);
     Optional<Order> findByOrderCode(String orderCode);
+    Optional<Order> findByCustomRequestId(Long customRequestId);
 
     String STAFF_FILTER = """
         WHERE (:keyword IS NULL OR LOCATE(LOWER(:keyword), LOWER(o.orderCode)) > 0

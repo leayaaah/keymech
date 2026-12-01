@@ -6,7 +6,8 @@ const STEP_CONFIG = {
       { key: 'QUOTED', label: 'Đã báo giá' },
       { key: 'ACCEPTED', label: 'Đã đồng ý' },
       { key: 'IN_PROGRESS', label: 'Đang lắp ráp' },
-      { key: 'COMPLETED', label: 'Hoàn thành' },
+      { key: 'READY_TO_SHIP', label: 'Đã lắp xong' },
+      { key: 'COMPLETED', label: 'Đã bàn giao' },
     ],
     terminated: {
       REJECTED: { title: 'Yêu cầu đã bị từ chối', tone: 'danger' },
@@ -30,7 +31,7 @@ const STEP_CONFIG = {
 /**
  * Thanh tiến trình trạng thái dùng chung cho Custom Request và Order.
  */
-export default function StatusStepper({ type, status }) {
+export default function StatusStepper({ type, status, linkedDelivery = false }) {
   const config = STEP_CONFIG[type];
   if (!config) return null;
 
@@ -50,12 +51,15 @@ export default function StatusStepper({ type, status }) {
     );
   }
 
-  const activeIndex = config.steps.findIndex((step) => step.key === status);
-  const lastIndex = config.steps.length - 1;
+  const steps = config.steps.filter((step) =>
+    linkedDelivery ? type !== 'order' || step.key !== 'NEW' : step.key !== 'READY_TO_SHIP',
+  );
+  const activeIndex = steps.findIndex((step) => step.key === status);
+  const lastIndex = steps.length - 1;
 
   return (
     <ol className="km-stepper" aria-label={config.ariaLabel}>
-      {config.steps.map((step, index) => {
+      {steps.map((step, index) => {
         const isDone =
           activeIndex !== -1 &&
           (index < activeIndex || (index === lastIndex && activeIndex === lastIndex));
@@ -81,7 +85,9 @@ export default function StatusStepper({ type, status }) {
                 <span>{index + 1}</span>
               )}
             </span>
-            <span className="km-step-label">{step.label}</span>
+            <span className="km-step-label">
+              {linkedDelivery && step.key === 'COMPLETED' ? 'Đã bàn giao' : step.label}
+            </span>
           </li>
         );
       })}

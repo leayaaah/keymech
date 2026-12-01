@@ -7,7 +7,7 @@ import formatVND from '../../utils/formatVND';
 import CustomConfigurationSummary from '../../components/CustomConfigurationSummary';
 import StatusStepper from '../../components/StatusStepper';
 import { formatDateTime } from '../../utils/formatDate';
-import { customStatusLabels } from '../../utils/orderLabels';
+import { customStatusLabels, orderStatusLabels } from '../../utils/orderLabels';
 import { getFeatureErrorMessage } from '../../utils/apiError';
 import { toast } from '../../utils/toast';
 import '../../styles/auth.css';
@@ -25,7 +25,7 @@ function customBadgeClass(status) {
  * Luồng trạng thái theo kế hoạch mục 9:
  * - PENDING → QUOTED (nhập báo giá) hoặc REJECTED (từ chối kèm ghi chú)
  * - ACCEPTED → IN_PROGRESS (Bắt đầu lắp ráp)
- * - IN_PROGRESS → COMPLETED (Hoàn thành)
+ * - IN_PROGRESS → READY_TO_SHIP (Hoàn tất lắp ráp)
  */
 export function StaffCustomRequestDetailPage() {
   const { id } = useParams();
@@ -144,7 +144,18 @@ export function StaffCustomRequestDetailPage() {
         </span>
       </div>
 
-      <StatusStepper type="custom" status={req.status} />
+      <StatusStepper type="custom" status={req.status} linkedDelivery={Boolean(req.linkedOrder)} />
+
+      {req.linkedOrder && (
+        <section className="km-panel km-staff-section">
+          <h2 className="km-panel-title">Đơn hàng giao bàn phím</h2>
+          <Link to={`/staff/orders/${req.linkedOrder.id}`} className="km-auth-link">
+            Xử lý đơn {req.linkedOrder.orderCode}
+          </Link>
+          <p>{orderStatusLabels[req.linkedOrder.status]}</p>
+          {req.linkedOrder.trackingCode && <p>Mã vận đơn {req.linkedOrder.trackingCode}</p>}
+        </section>
+      )}
 
       <div className="km-dashboard-split">
         <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-5)', minWidth: 0 }}>
@@ -218,7 +229,7 @@ export function StaffCustomRequestDetailPage() {
               </h2>
               <div className="km-field">
                 <label htmlFor="staff-quote-price" className="km-label">
-                  Giá báo (₫) <span className="km-required">*</span>
+                   Giá báo gồm công lắp và phí giao (₫) <span className="km-required">*</span>
                 </label>
                 <input
                   id="staff-quote-price"
@@ -296,19 +307,24 @@ export function StaffCustomRequestDetailPage() {
                     type="button"
                     className="km-btn km-btn-primary"
                     disabled={busy}
-                    onClick={() => handleTransition('COMPLETED', statusNote || 'Hoàn thành lắp ráp và bàn giao.')}
+                     onClick={() => handleTransition(
+                       req.linkedOrder ? 'READY_TO_SHIP' : 'COMPLETED',
+                       statusNote || (req.linkedOrder ? 'Đã hoàn tất lắp ráp.' : 'Đã bàn giao trực tiếp.'),
+                     )}
                   >
-                    Hoàn thành lắp ráp
+                     {req.linkedOrder ? 'Hoàn tất lắp ráp' : 'Xác nhận đã bàn giao trực tiếp'}
                   </button>
                 )}
-                <button
-                  type="button"
-                  className="km-btn km-btn-danger-soft"
-                  disabled={busy}
-                  onClick={() => handleTransition('CANCELLED', statusNote)}
-                >
-                  Hủy yêu cầu
-                </button>
+                 {['PENDING', 'QUOTED'].includes(req.status) && (
+                   <button
+                     type="button"
+                     className="km-btn km-btn-danger-soft"
+                     disabled={busy}
+                     onClick={() => handleTransition('CANCELLED', statusNote)}
+                   >
+                     Hủy yêu cầu
+                   </button>
+                 )}
               </div>
             </div>
           )}

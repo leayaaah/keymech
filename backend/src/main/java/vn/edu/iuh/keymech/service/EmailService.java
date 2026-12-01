@@ -99,7 +99,8 @@ public class EmailService {
                 case QUOTED -> "Đã báo giá";
                 case ACCEPTED -> "Khách đã đồng ý";
                 case IN_PROGRESS -> "Đang lắp ráp";
-                case COMPLETED -> "Hoàn thành";
+                case READY_TO_SHIP -> "Đã lắp xong, chờ giao hàng";
+                case COMPLETED -> "Đã bàn giao";
                 case REJECTED -> "Từ chối";
                 case CANCELLED -> "Đã hủy";
             });

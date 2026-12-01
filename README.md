@@ -16,7 +16,7 @@ docker compose up -d
 docker compose wait db-setup
 ```
 
-Compose khởi tạo schema và dữ liệu cho DB mới. Với volume đã có dữ liệu, `db-setup` chạy các migration `04`, `05` và `06` trên volume đó. Các migration chạy lại an toàn. Nếu setup báo lỗi, xem `docker compose logs db-setup` trước khi khởi động backend.
+Compose khởi tạo schema và dữ liệu cho DB mới. Với volume đã có dữ liệu, `db-setup` chạy các migration `04`, `05`, `06` và `07` trên volume đó. Các migration chạy lại an toàn. Nếu setup báo lỗi, xem `docker compose logs db-setup` trước khi khởi động backend.
 
 Nạp biến từ `.env` vào terminal sẽ chạy Maven và Java. Nếu chạy backend từ một thư mục khác, đặt `APP_UPLOAD_DIR` thành đường dẫn tuyệt đối đến thư mục lưu ảnh.
 
@@ -102,6 +102,8 @@ Staff và Admin đặt số lượng qua `PATCH /api/staff/products/{id}/stock` 
 ## Custom từ danh mục
 
 Compose tự áp dụng `database/04-custom-request-components.sql` cho CSDL đã có schema cũ. Form chỉ hiển thị kit và linh kiện có đủ thông số tương thích. Nút “Hỏi về tương thích” mở chatbot với câu hỏi soạn sẵn để khách xem lại trước khi gửi.
+
+Khách chốt báo giá Custom và địa chỉ để tạo đơn COD. Giá chốt đã gồm phí giao. Staff đánh dấu hoàn tất lắp ráp trong yêu cầu, sau đó nhập mã vận đơn nếu có và cập nhật giao hàng tại màn hình đơn hàng. Compose tự áp dụng `database/07-custom-order-delivery.sql`; nếu chạy MariaDB ngoài Compose, áp dụng file này trước khi khởi động backend mới.
 
 Compose mặc định nạp seed demo `database/03-custom-components-dev.sql` cho môi trường local. Đặt `KEYMECH_SEED_DEMO=0` trong `.env` để bỏ qua seed. Xem [hợp đồng API, thông số sản phẩm và cách khởi tạo DB bằng Docker](docs/custom-request-components.md).
 

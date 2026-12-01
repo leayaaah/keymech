@@ -160,7 +160,7 @@ CREATE TABLE IF NOT EXISTS order_items (
 
 -- -----------------------------------------------------------------------------
 -- 6. custom_requests
---    status: PENDING | QUOTED | ACCEPTED | IN_PROGRESS | COMPLETED | REJECTED | CANCELLED
+--    status: PENDING | QUOTED | ACCEPTED | IN_PROGRESS | READY_TO_SHIP | COMPLETED | REJECTED | CANCELLED
 --    layout: 60% | 65% | 75% | TKL | Fullsize
 --    switch_type: Linear/Tactile/Clicky kèm tên switch (tối đa 80 ký tự)
 --    case_material: Nhựa | Nhôm | Gỗ | Acrylic
@@ -193,6 +193,13 @@ CREATE TABLE IF NOT EXISTS custom_requests (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- -----------------------------------------------------------------------------
+ALTER TABLE orders
+  ADD COLUMN IF NOT EXISTS custom_request_id BIGINT NULL,
+  ADD COLUMN IF NOT EXISTS tracking_code VARCHAR(100) NULL,
+  ADD UNIQUE INDEX IF NOT EXISTS uk_orders_custom_request (custom_request_id),
+  ADD CONSTRAINT fk_orders_custom_request FOREIGN KEY IF NOT EXISTS (custom_request_id)
+    REFERENCES custom_requests (id) ON DELETE RESTRICT;
+
 -- Linh kiện Custom được chọn từ danh mục. Tên, đơn giá và số lượng lưu tại thời điểm gửi.
 CREATE TABLE IF NOT EXISTS custom_request_components (
   custom_request_id BIGINT        NOT NULL,

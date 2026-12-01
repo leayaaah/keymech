@@ -47,7 +47,7 @@ public class CustomerCustomRequestController {
     @PutMapping("/my/{id}/accept")
     public CustomRequestResponse accept(@AuthenticationPrincipal AppUserDetails customer, @PathVariable long id,
                                         @Valid @RequestBody CustomRequestInput.Accept input) {
-        return requests.accept(customer.getId(), id, input.quotedPrice());
+        return requests.accept(customer.getId(), id, input);
     }
 
     @PutMapping("/my/{id}/decline")

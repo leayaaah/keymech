@@ -56,6 +56,8 @@ services:
         sql < /setup/05-bank-transaction.sql
         echo "Applying order payment expiry migration"
         sql < /setup/06-order-payment-expiry.sql
+        echo "Applying Custom order delivery migration"
+        sql < /setup/07-custom-order-delivery.sql
         if [ "$${KEYMECH_SEED_DEMO}" = 1 ]; then
           echo "Loading Custom demo components"
           sql < /setup/03-custom-components-dev.sql
@@ -68,6 +70,7 @@ services:
       - ./database/04-custom-request-components.sql:/setup/04-custom-request-components.sql:ro
       - ./database/05-bank-transaction.sql:/setup/05-bank-transaction.sql:ro
       - ./database/06-order-payment-expiry.sql:/setup/06-order-payment-expiry.sql:ro
+      - ./database/07-custom-order-delivery.sql:/setup/07-custom-order-delivery.sql:ro
   mailhog:
     image: mailhog/mailhog
     ports: ["1025:1025", "8025:8025"]

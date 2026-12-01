@@ -10,8 +10,8 @@ export const staffOrderApi = {
   updateQuantity(id, itemId, quantity) {
     return axiosClient.put(`/staff/orders/${id}/items/${itemId}`, { quantity });
   },
-  updateStatus(id, status) {
-    return axiosClient.put(`/staff/orders/${id}/status`, { status });
+  updateStatus(id, status, trackingCode) {
+    return axiosClient.put(`/staff/orders/${id}/status`, { status, trackingCode });
   },
   markPaid(id) {
     return axiosClient.put(`/staff/orders/${id}/payment`, {

@@ -154,6 +154,14 @@ Chỉ Customer sở hữu đơn có quyền hủy đơn `NEW` và `UNPAID`, gồ
 
 Đơn `BANK_TRANSFER` tạo sau thay đổi có 10 phút từ lúc đặt. Sau hạn, tác vụ nền quét mỗi 5 giây khi backend đang chạy và hủy đơn còn `NEW` và `UNPAID`. Luồng xác nhận thanh toán kiểm tra thời hạn ngay dưới khóa đơn. Staff cần xác nhận thanh toán trước khi chuyển đơn có thời hạn sang `CONFIRMED`.
 
+### `POST /api/orders/my/{id}/reorder`
+
+Chỉ chủ đơn ở trạng thái `COMPLETED` được mua lại. Request không cần body.
+
+- Đơn mua hàng trả `200 OK` với `{"customParts":null}`. Hệ thống cộng dồn số lượng vào giỏ hiện tại sau khi kiểm tra trạng thái bán và tồn kho cho tất cả sản phẩm. Giỏ dùng giá hiện tại. Nếu có linh kiện ngừng bán hoặc thiếu hàng, API trả `409 PRODUCT_UNAVAILABLE` hoặc `409 OUT_OF_STOCK` và giữ nguyên giỏ.
+- Đơn Custom trả `200 OK` với `customParts` là mã sản phẩm theo vị trí `KIT`, `SWITCH`, `KEYCAP` và `STABILIZER` nếu có. Giao diện điền trước các linh kiện còn tương thích trong form Custom để khách gửi yêu cầu báo giá mới.
+- Đơn chưa hoàn thành hoặc đơn thường không có sản phẩm trả `409 ORDER_NOT_REORDERABLE`. Quyền truy cập giống API chi tiết đơn. Mua lại không tạo đơn mới và không trừ tồn kho.
+
 ### `GET /api/config/payment-demo`
 
 Endpoint công khai trả `200` với `{"enabled":false}` mặc định. Giao diện dùng cờ này để hiển thị nút mô phỏng. VietQR thử nghiệm được tạo cục bộ từ mã và tổng tiền trong chi tiết đơn chuyển khoản chưa thanh toán.
@@ -203,7 +211,8 @@ Ví dụ `GET /api/staff/orders?keyword=an&fromDate=2026-11-01&toDate=2026-11-30
       "orderDate": "2026-11-13T10:30:00",
       "status": "NEW",
       "paymentStatus": "UNPAID",
-      "totalAmount": 4190000
+      "totalAmount": 4190000,
+      "customRequestId": null
     }
   ],
   "page": 0,
@@ -212,6 +221,8 @@ Ví dụ `GET /api/staff/orders?keyword=an&fromDate=2026-11-01&toDate=2026-11-30
   "totalPages": 1
 }
 ```
+
+`customRequestId` là ID yêu cầu Custom liên kết. Đơn mua hàng thông thường có giá trị `null`.
 
 Kết quả không có dòng trả `200 OK` với `content: []`. Nếu không có đơn khớp, `totalElements` và `totalPages` bằng 0. Nếu trang vượt kết quả, giữ nguyên `page` yêu cầu và trả tổng theo tập lọc. Ngày sai định dạng, `fromDate > toDate`, enum hoặc phân trang sai trả `400 VALIDATION_ERROR`.
 
@@ -289,6 +300,8 @@ Body JSON bắt buộc, `status` là một giá trị `OrderStatus`:
 | `CONFIRMED` | `SHIPPING`, hoặc `CANCELLED` nếu `UNPAID` |
 | `SHIPPING` | `COMPLETED` |
 | `COMPLETED`, `CANCELLED` | Trạng thái cuối |
+
+Đơn COD từ báo giá Custom bắt đầu ở `CONFIRMED` với tổng tiền bằng giá chốt, đã gồm phí giao. Staff và Customer không thể hủy đơn này. Staff không thể sửa số lượng. Chỉ được chuyển đơn sang `SHIPPING` sau khi Custom ở `READY_TO_SHIP`. Request cập nhật trạng thái có thể gửi `trackingCode` (tối đa 100 ký tự) khi bắt đầu giao đơn Custom. Khi đang giao, Staff xác nhận đã thu COD rồi chuyển đơn sang `COMPLETED`. Trạng thái Custom được cập nhật cùng giao dịch. Chi tiết đơn trả thêm `customRequestId` và `trackingCode`. Chi tiết Staff có thêm `customStatus`. Giá các dòng linh kiện Custom tham chiếu bản chụp lúc gửi yêu cầu. Số tiền thu lấy từ `totalAmount`.
 
 Khi hủy, hoàn tồn từng dòng, kể cả sản phẩm đã ẩn, trong cùng transaction với chuyển trạng thái. Đơn `NEW` hoặc `CONFIRMED` đã `PAID` trả `409 PAYMENT_NOT_EDITABLE` khi yêu cầu hủy. Các chuyển đổi khác ngoài bảng trả `409 INVALID_TRANSITION`, kể cả gửi lại cùng trạng thái. Giá trị enum hoặc body sai trả `400 VALIDATION_ERROR`. Thành công trả `200 OK` với chi tiết đơn và `status` mới.
 
