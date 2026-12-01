@@ -15,7 +15,11 @@ FROM (
    UNION ALL SELECT 'c0de0000-0000-4000-8000-000000000002', 'ADD_TO_CART', 'Cherry MX Red (gói 35)', 3
    UNION ALL SELECT 'c0de0000-0000-4000-8000-000000000003', 'ADD_TO_CART', 'Keychron PBT Dye-Sub Keycap Set', 2
 ) sample
-JOIN products p ON p.name = sample.product_name AND p.status = 'ACTIVE'
+JOIN products p ON p.id = COALESCE(
+  (SELECT id FROM products WHERE name = sample.product_name AND status = 'ACTIVE' ORDER BY id LIMIT 1),
+  (SELECT id FROM products WHERE sample.product_name = 'Keychron PBT Dye-Sub Keycap Set'
+    AND name = 'Bộ keycap Keychron PBT Dye-sub OEM' AND status = 'ACTIVE' ORDER BY id LIMIT 1)
+)
 JOIN categories c ON c.id = p.category_id AND c.status = 'ACTIVE'
 WHERE NOT EXISTS (
   SELECT 1 FROM user_activity a WHERE a.visitor_id = sample.visitor_id

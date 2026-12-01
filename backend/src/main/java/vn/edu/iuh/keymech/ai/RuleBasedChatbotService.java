@@ -273,13 +273,15 @@ public class RuleBasedChatbotService implements ChatbotService {
         return switch (accessory) {
             case "pcb" -> "pcb";
             case "stabilizer", "stabilizers" -> "stabilizer";
+            case "lube" -> "lube";
+            case "ke tay", "cap sac", "cap usb", "cap usb-c", "cap usb c" -> "cap-ke-tay";
             default -> "dung-cu-phu-kien";
         };
     }
 
     static String catalogTerm(String text, String category) {
         if ("pcb".equals(category) || "stabilizer".equals(category)) return null;
-        if ("dung-cu-phu-kien".equals(category)) {
+        if ("dung-cu-phu-kien".equals(category) || "lube".equals(category) || "cap-ke-tay".equals(category)) {
             var match = ACCESSORY.matcher(text);
             if (match.find() && !List.of("phu kien", "dung cu").contains(match.group())) return match.group();
         }

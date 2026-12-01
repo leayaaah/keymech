@@ -22,8 +22,10 @@ public interface ChatProductRepository extends Repository<Product, Long> {
     String CATALOG_FILTER = " AND p.stockQuantity > 0" + LAYOUT_FILTER
         + " AND (:minPrice IS NULL OR p.price >= :minPrice)"
         + " AND (:maxPrice IS NULL OR p.price <= :maxPrice)"
-        + " AND ((:category IS NULL AND c.slug NOT IN ('dung-cu-phu-kien', 'pcb', 'stabilizer'))"
+        + " AND ((:category IS NULL AND c.slug NOT IN"
+        + " ('dung-cu-phu-kien', 'pcb', 'stabilizer', 'lube', 'cap-ke-tay', 'mod-tieu-am'))"
         + " OR c.slug = :category"
+        + " OR (:category IN ('lube', 'cap-ke-tay') AND c.slug = 'dung-cu-phu-kien')"
         + " OR (:category IN ('pcb', 'stabilizer') AND c.slug = 'dung-cu-phu-kien'"
         + " AND lower(cast(function('json_value', p.specs, '$.componentType') as String)) = :category))";
 

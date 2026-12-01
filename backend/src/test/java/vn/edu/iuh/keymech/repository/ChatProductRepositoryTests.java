@@ -63,6 +63,27 @@ class ChatProductRepositoryTests {
     }
 
     @Test
+    void recommendsNormalizedAccessoriesAndKeepsLegacyCategoryMatches() {
+        var oldAccessories = categories.findBySlug("dung-cu-phu-kien").orElseThrow();
+        var lube = categories.findBySlug("lube").orElseGet(() -> {
+            Category category = new Category();
+            category.setName("Lube test");
+            category.setSlug("lube");
+            return categories.save(category);
+        });
+        String term = UUID.randomUUID().toString();
+        var normalized = products.save(product(lube, "Lube " + term, 150_000, VisibilityStatus.ACTIVE));
+        var legacy = products.saveAndFlush(product(oldAccessories, "Lube legacy " + term, 100_000, VisibilityStatus.ACTIVE));
+        entityManager.clear();
+
+        var matches = chatProducts.recommend(null, null, null, term, "lube", PageRequest.of(0, 10));
+        assertThat(matches.getContent()).extracting(Product::getId)
+            .containsExactlyInAnyOrder(normalized.getId(), legacy.getId());
+        assertThat(chatProducts.recommend(null, null, null, term, null, PageRequest.of(0, 10)).getContent())
+            .isEmpty();
+    }
+
+    @Test
     void popularKeyboardsRankBySoldUnitsAndExcludeCancelledOrdersAndUnavailableProducts() {
         Category keyboards = categories.findBySlug("ban-phim-co").orElseThrow();
         var buyer = new User();
