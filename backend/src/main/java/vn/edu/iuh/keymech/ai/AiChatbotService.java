@@ -8,7 +8,6 @@ import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
@@ -31,8 +30,8 @@ import org.springframework.core.io.ClassPathResource;
 import vn.edu.iuh.keymech.dto.ChatContext;
 import vn.edu.iuh.keymech.dto.ChatProductResponse;
 import vn.edu.iuh.keymech.dto.ChatResponse;
-import vn.edu.iuh.keymech.model.Product;
 import vn.edu.iuh.keymech.repository.ChatProductRepository;
+import vn.edu.iuh.keymech.service.RecommendationService;
 
 @Slf4j
 public class AiChatbotService implements ChatbotService {
@@ -70,7 +69,6 @@ public class AiChatbotService implements ChatbotService {
             + "|hoc tap|khong day|mach han|quang co|quang hoc|co hoc|tu tinh|hall effect|rapid trigger|luc nhan"
             + "|hanh trinh|diem kich hoat|tieu am|go dup|tieng viet|pho bien|ban chay|noi bat)\\b");
     // Điểm similarity của MariaDB Vector Store là 1 - cosine distance.
-    private static final double PRODUCT_SIMILARITY = 0.65;
     private static final double KNOWLEDGE_SIMILARITY = 0.60;
 
     private final RuleBasedChatbotService rule;
@@ -79,6 +77,7 @@ public class AiChatbotService implements ChatbotService {
     private final VectorStore store;
     private final ChatClient chat;
     private final ChatQueryEmbeddings embeddings;
+    private final RecommendationService recommendations;
     private final ChatCircuitBreaker providerCircuit = new ChatCircuitBreaker(3, Duration.ofSeconds(30), Clock.systemUTC());
     private final ExecutorService executor;
     private final int timeoutSeconds;
@@ -86,13 +85,15 @@ public class AiChatbotService implements ChatbotService {
     private final BeanOutputConverter<ChatAnswer> answerConverter = new BeanOutputConverter<>(ChatAnswer.class);
 
     AiChatbotService(RuleBasedChatbotService rule, ChatProductRepository products, ChatCatalog catalog, VectorStore store,
-                     ChatClient chat, ChatQueryEmbeddings embeddings, ExecutorService executor, int timeoutSeconds) {
+                     ChatClient chat, ChatQueryEmbeddings embeddings, ExecutorService executor, int timeoutSeconds,
+                     RecommendationService recommendations) {
         this.rule = rule;
         this.products = products;
         this.catalog = catalog;
         this.store = store;
         this.chat = chat;
         this.embeddings = embeddings;
+        this.recommendations = recommendations;
         this.executor = executor;
         this.timeoutSeconds = timeoutSeconds;
         try {
@@ -186,7 +187,7 @@ public class AiChatbotService implements ChatbotService {
             criteria.layout(), criteria.minPrice(), criteria.budget(), criteria.category());
         if (!eligibleIds.isEmpty()) providerStarted.set(true);
         if (!eligibleIds.isEmpty() && !genericQuery.isBlank()) embeddings.prepare(query, genericQuery);
-        var ids = searchProducts(query, eligibleIds);
+        var ids = recommendations.findChatProducts(query, eligibleIds, store);
         if (requiresProducts && ids.isEmpty()) {
             log.debug("Chatbot dùng câu trả lời rule vì tìm kiếm vector không có sản phẩm theo điều kiện đã chọn");
             return null;
@@ -256,16 +257,6 @@ public class AiChatbotService implements ChatbotService {
         return rule.catalogResults(cards, criteria);
     }
 
-    private List<Long> searchProducts(String query, List<Long> eligibleIds) {
-        if (eligibleIds.isEmpty()) return List.of();
-
-        var filters = new FilterExpressionBuilder();
-        var productFilter = filters.and(filters.eq("type", "PRODUCT"), filters.eq("status", "ACTIVE"));
-        productFilter = filters.and(productFilter, filters.in("productId", eligibleIds.toArray()));
-        return search(query, 8, PRODUCT_SIMILARITY, productFilter, "PRODUCT").stream()
-            .map(AiChatbotService::productId).filter(id -> id != null).distinct().toList();
-    }
-
     private List<Document> search(String query, int topK, double threshold,
                                   FilterExpressionBuilder.Op filter, String documentType) {
         var results = store.similaritySearch(SearchRequest.builder().query(query).topK(topK)
@@ -278,12 +269,8 @@ public class AiChatbotService implements ChatbotService {
     }
 
     private List<ChatProductResponse> eligibleProducts(List<Long> ids, SearchCriteria criteria) {
-        if (ids.isEmpty()) return List.of();
-        Map<Long, Product> found = products.findPublicProductsByIds(ids).stream()
-            .filter(criteria::eligible)
-            .collect(Collectors.toMap(Product::getId, product -> product));
-        return ids.stream().map(found::get).filter(product -> product != null)
-            .limit(3).map(ChatProductResponse::from).toList();
+        return recommendations.visibleChatProducts(ids, criteria::eligible).stream()
+            .map(ChatProductResponse::from).toList();
     }
 
     // Chỉ dùng cụm tư vấn đã soạn và từ danh mục công khai. Chỉ cụm tư vấn được gửi vào prompt.
@@ -302,10 +289,6 @@ public class AiChatbotService implements ChatbotService {
 
     private static Set<String> words(String text) {
         return Set.of(text.strip().split("\\s+"));
-    }
-
-    private static Long productId(Document document) {
-        return document.getMetadata().get("productId") instanceof Number id ? id.longValue() : null;
     }
 
     public record ChatAnswer(String answer) {}

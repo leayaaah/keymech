@@ -19,5 +19,6 @@ public class ProductPopularityJob {
     @Transactional
     public void refresh() {
         recommendations.refreshPopularity();
+        recommendations.refreshAffinities();
     }
 }

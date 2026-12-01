@@ -33,6 +33,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.util.StringUtils;
 import vn.edu.iuh.keymech.repository.ChatProductRepository;
+import vn.edu.iuh.keymech.service.RecommendationService;
 
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnExpression("'${app.chatbot.mode:rule}' == 'ai' or ${app.recommendations.index-enabled:false}")
@@ -106,10 +107,12 @@ class ChatbotAiConfig {
     @ConditionalOnProperty(name = "app.chatbot.mode", havingValue = "ai")
     AiChatbotService aiChatbotService(RuleBasedChatbotService rule, ChatProductRepository products,
                                       ChatCatalog catalog, VectorStore store, ChatClient chatClient,
+                                      RecommendationService recommendations,
                                       @Qualifier("chatbotEmbeddings") ChatQueryEmbeddings embeddings,
                                       @Qualifier("chatbotAiExecutor") ExecutorService executor,
                                       @Value("${app.chatbot.timeout-seconds}") int timeoutSeconds) {
-        return new AiChatbotService(rule, products, catalog, store, chatClient, embeddings, executor, timeoutSeconds);
+        return new AiChatbotService(rule, products, catalog, store, chatClient, embeddings, executor, timeoutSeconds,
+            recommendations);
     }
 
     @Bean
