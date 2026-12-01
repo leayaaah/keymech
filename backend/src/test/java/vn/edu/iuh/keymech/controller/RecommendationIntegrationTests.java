@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -20,7 +21,11 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.context.WebApplicationContext;
 import vn.edu.iuh.keymech.ai.AiChatbotService;
+import vn.edu.iuh.keymech.model.User;
+import vn.edu.iuh.keymech.model.enums.Role;
 import vn.edu.iuh.keymech.repository.RecommendationRepository;
+import vn.edu.iuh.keymech.repository.UserRepository;
+import vn.edu.iuh.keymech.security.AppUserDetails;
 
 @SpringBootTest(properties = {"app.chatbot.mode=rule", "app.recommendations.index-enabled=false"})
 @ActiveProfiles("dev")
@@ -29,6 +34,7 @@ class RecommendationIntegrationTests {
     @Autowired WebApplicationContext context;
     @Autowired JdbcTemplate jdbc;
     @Autowired RecommendationRepository repository;
+    @Autowired UserRepository users;
     private MockMvc mvc;
 
     @BeforeEach
@@ -84,6 +90,61 @@ class RecommendationIntegrationTests {
             .andExpect(status().isOk()).andExpect(jsonPath("$.products[0].id").value(7));
     }
 
+    @Test
+    void personalizesOnlyTheCustomerWithHistory() throws Exception {
+        jdbc.update("DELETE FROM product_stats");
+        jdbc.update("DELETE FROM vector_store WHERE JSON_VALUE(metadata, '$.type') = 'PRODUCT'");
+        vector(27, true);
+        vector(28, false);
+        var customer = customer();
+        view(UUID.randomUUID().toString(), customer.getId(), 27, 0);
+
+        var featured = get("/api/products/featured").param("limit", "1").param("explain", "true");
+        mvc.perform(featured).andExpect(status().isOk())
+            .andExpect(jsonPath("$.explanation[0].personalization").value(0.0));
+        mvc.perform(featured.with(user(new AppUserDetails(customer))))
+            .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store, private"))
+            .andExpect(jsonPath("$.products[0].id").value(27))
+            .andExpect(jsonPath("$.explanation[0].personalization").value(0.30));
+        mvc.perform(get("/api/products/featured").param("limit", "1").param("explain", "true")
+                .with(user(new AppUserDetails(customer()))))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.explanation[0].personalization").value(0.0));
+    }
+
+    @Test
+    void affinitiesCountSameSessionViewsAndCompletedOrderPairs() throws Exception {
+        var customer = customer();
+        String visitorId = UUID.randomUUID().toString();
+        view(visitorId, customer.getId(), 2, 0);
+        view(visitorId, customer.getId(), 7, 15);
+        view(visitorId, customer.getId(), 8, 90);
+        String completed = order(customer.getId(), 2, "COMPLETED", 0);
+        addItem(completed, 7);
+        String unfinished = order(customer.getId(), 2, "SHIPPING", 0);
+        addItem(unfinished, 8);
+
+        repository.refreshAffinities();
+        assertThat(repository.affinities(2)).containsEntry(7L, new RecommendationRepository.Affinity(1, 1))
+            .doesNotContainKey(8L);
+        assertThat(repository.affinities(7)).containsEntry(2L, new RecommendationRepository.Affinity(1, 1));
+    }
+
+    private User customer() {
+        var customer = new User();
+        customer.setFullName("Recommendation test");
+        customer.setEmail(UUID.randomUUID() + "@example.test");
+        customer.setPassword("test-only");
+        customer.setRole(Role.CUSTOMER);
+        return users.saveAndFlush(customer);
+    }
+
+    private void view(String visitorId, long userId, long productId, int minutesAgo) {
+        jdbc.update("""
+            INSERT INTO user_activity(visitor_id, user_id, event_type, product_id, created_at)
+            VALUES (?, ?, 'VIEW_PRODUCT', ?, DATE_SUB(NOW(), INTERVAL ? MINUTE))
+            """, visitorId, userId, productId, minutesAgo);
+    }
+
     private void vector(long productId, boolean firstAxis) {
         String embedding = (firstAxis ? "[1,0" : "[0,1") + ",0".repeat(766) + "]";
         jdbc.update("""
@@ -92,7 +153,7 @@ class RecommendationIntegrationTests {
             """, "Test product", productId, embedding);
     }
 
-    private void order(long userId, long productId, String status, int ageDays) {
+    private String order(long userId, long productId, String status, int ageDays) {
         String code = "TEST-" + UUID.randomUUID().toString().substring(0, 18);
         jdbc.update("""
             INSERT INTO orders(order_code, user_id, receiver_name, receiver_phone, shipping_address,
@@ -100,6 +161,11 @@ class RecommendationIntegrationTests {
             VALUES (?, ?, 'Test', '0000000000', 'Test', 'COD', ?, ?, 100,
                 DATE_SUB(NOW(), INTERVAL ? DAY))
             """, code, userId, "COMPLETED".equals(status) ? "PAID" : "UNPAID", status, ageDays);
+        addItem(code, productId);
+        return code;
+    }
+
+    private void addItem(String code, long productId) {
         jdbc.update("""
             INSERT INTO order_items(order_id, product_id, quantity, unit_price)
             SELECT id, ?, 1, 100 FROM orders WHERE order_code = ?

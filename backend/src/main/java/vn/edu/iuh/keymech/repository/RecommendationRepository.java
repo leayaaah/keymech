@@ -1,6 +1,7 @@
 package vn.edu.iuh.keymech.repository;
 
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
@@ -60,4 +61,77 @@ public class RecommendationRepository {
                 return scores;
             }, productId, productId);
     }
+
+    public List<String> recentProductVectors(long userId) {
+        return jdbc.queryForList("""
+            SELECT VEC_ToText(v.embedding)
+            FROM (
+                SELECT product_id, MAX(occurred_at) AS last_interaction
+                FROM (
+                    SELECT product_id, created_at AS occurred_at
+                    FROM user_activity WHERE user_id = ? AND event_type = 'VIEW_PRODUCT'
+                      AND created_at >= NOW() - INTERVAL 30 DAY AND product_id IS NOT NULL
+                    UNION ALL
+                    SELECT oi.product_id, o.order_date FROM orders o JOIN order_items oi ON oi.order_id = o.id
+                    WHERE o.user_id = ? AND o.status = 'COMPLETED' AND o.order_date >= NOW() - INTERVAL 30 DAY
+                ) interactions
+                GROUP BY product_id ORDER BY last_interaction DESC, product_id LIMIT 30
+            ) history
+            JOIN vector_store v ON JSON_VALUE(v.metadata, '$.type') = 'PRODUCT'
+                AND JSON_VALUE(v.metadata, '$.productId') = history.product_id
+            """, String.class, userId, userId);
+    }
+
+    public Map<Long, Double> interestSimilarity(String embedding) {
+        return jdbc.query("""
+            SELECT JSON_VALUE(metadata, '$.productId') AS product_id,
+                1 - VEC_DISTANCE_COSINE(embedding, VEC_FromText(?)) AS cosine
+            FROM vector_store WHERE JSON_VALUE(metadata, '$.type') = 'PRODUCT'
+            HAVING cosine IS NOT NULL
+            """, rs -> {
+                Map<Long, Double> scores = new LinkedHashMap<>();
+                while (rs.next()) scores.put(rs.getLong("product_id"), rs.getDouble("cosine"));
+                return scores;
+            }, embedding);
+    }
+
+    public Map<Long, Affinity> affinities(long sourceId) {
+        return jdbc.query("""
+            SELECT CASE WHEN product_a = ? THEN product_b ELSE product_a END AS target_id,
+                co_view, co_purchase FROM product_affinities WHERE product_a = ? OR product_b = ?
+            """, rs -> {
+                Map<Long, Affinity> scores = new LinkedHashMap<>();
+                while (rs.next()) {
+                    scores.put(rs.getLong("target_id"), new Affinity(rs.getInt("co_view"), rs.getInt("co_purchase")));
+                }
+                return scores;
+            }, sourceId, sourceId, sourceId);
+    }
+
+    public void refreshAffinities() {
+        jdbc.update("DELETE FROM product_affinities");
+        jdbc.update("""
+            INSERT INTO product_affinities(product_a, product_b, co_view, co_purchase)
+            SELECT product_a, product_b, SUM(co_view), SUM(co_purchase)
+            FROM (
+                SELECT a.product_id AS product_a, b.product_id AS product_b,
+                    COUNT(DISTINCT a.visitor_id) AS co_view, 0 AS co_purchase
+                FROM user_activity a JOIN user_activity b ON a.visitor_id = b.visitor_id
+                    AND a.product_id < b.product_id
+                    AND b.created_at BETWEEN a.created_at - INTERVAL 30 MINUTE AND a.created_at + INTERVAL 30 MINUTE
+                WHERE a.event_type = 'VIEW_PRODUCT' AND b.event_type = 'VIEW_PRODUCT'
+                    AND a.created_at >= NOW() - INTERVAL 30 DAY AND b.created_at >= NOW() - INTERVAL 30 DAY
+                GROUP BY a.product_id, b.product_id
+                UNION ALL
+                SELECT a.product_id, b.product_id, 0, COUNT(*)
+                FROM orders o JOIN order_items a ON a.order_id = o.id
+                    JOIN order_items b ON b.order_id = o.id AND a.product_id < b.product_id
+                WHERE o.status = 'COMPLETED' AND o.order_date >= NOW() - INTERVAL 30 DAY
+                GROUP BY a.product_id, b.product_id
+            ) pairs
+            GROUP BY product_a, product_b
+            """);
+    }
+
+    public record Affinity(int coView, int coPurchase) {}
 }

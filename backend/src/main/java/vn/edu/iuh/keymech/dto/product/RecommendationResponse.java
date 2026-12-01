@@ -7,5 +7,6 @@ import java.util.List;
 public record RecommendationResponse(List<ProductsResponse> products, List<Score> explanation) {
     public record Score(long productId, Double cosine, double layout, double switchType,
                         double sameCategory, double compatibility, double popularity,
+                        double personalization, double coView, double coPurchase,
                         double stockPenalty, double total) {}
 }

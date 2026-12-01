@@ -82,7 +82,7 @@ Staff và Admin đặt số lượng qua `PATCH /api/staff/products/{id}/stock` 
 
 ## Gợi ý sản phẩm
 
-Trang chủ và trang chi tiết dùng [API gợi ý sản phẩm](docs/product-recommendation-api.md). Docker Compose áp dụng `database/09-product-stats.sql`. Với MariaDB ngoài Compose, chạy migration này trước khi khởi động backend mới.
+Trang chủ và trang chi tiết dùng [API gợi ý sản phẩm](docs/product-recommendation-api.md). Docker Compose áp dụng `database/09-product-stats.sql` và `database/10-product-affinities.sql`. Với MariaDB ngoài Compose, chạy hai migration theo thứ tự trước khi khởi động backend mới.
 
 ## Chatbot G-04
 
