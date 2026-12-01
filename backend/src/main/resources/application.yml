@@ -61,6 +61,8 @@ payment:
 app:
   cors-origin: ${APP_CORS_ORIGIN:http://localhost:5173}
   upload-dir: ${APP_UPLOAD_DIR:./uploads}
+  recommendations:
+    index-enabled: ${APP_RECOMMENDATIONS_INDEX_ENABLED:false}
   chatbot:
     mode: ${APP_CHATBOT_MODE:rule}   # ai | rule
     personalization: ${APP_CHATBOT_PERSONALIZATION:false}

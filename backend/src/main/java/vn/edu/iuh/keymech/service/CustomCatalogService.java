@@ -75,6 +75,15 @@ public class CustomCatalogService {
             keycaps.product().getName(), kit.field("case"), kit.specs().path("hotSwap").asBoolean(), List.copyOf(components));
     }
 
+    Set<Long> compatibleParts(Product base, List<Product> catalog) {
+        Part kit = part(base);
+        if (!kit.supportedKit()) return Set.of();
+        return catalog.stream().map(this::part)
+            .filter(candidate -> candidate.matchesSwitch(kit) || candidate.matchesKeycaps(kit)
+                || (!kit.includesStabilizers() && candidate.matchesStabilizer(kit)))
+            .map(candidate -> candidate.product().getId()).collect(Collectors.toSet());
+    }
+
     private CustomKitOption optionsFor(Part kit, List<Part> catalog) {
         List<CustomKitOption.Part> switches = catalog.stream().filter(part -> part.matchesSwitch(kit))
             .filter(part -> part.product().getStockQuantity() >= part.switchQuantity(kit))

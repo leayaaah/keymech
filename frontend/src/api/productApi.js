@@ -16,6 +16,14 @@ export const productApi = {
     return axiosClient.get('/products', { params });
   },
 
+  featured(limit = 4) {
+    return axiosClient.get('/products/featured', { params: { limit } });
+  },
+
+  related(id, limit = 4) {
+    return axiosClient.get(`/products/${id}/related`, { params: { limit } });
+  },
+
   /**
    * GET /api/products/{id} — chi tiết sản phẩm.
    */

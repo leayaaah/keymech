@@ -21,7 +21,7 @@ public class AdminChatbotController {
         ProductIndexer service = indexer.getIfAvailable();
         if (service == null) {
             throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE, "CHATBOT_AI_DISABLED",
-                "Chỉ mục chatbot cần chế độ AI và khóa Gemini.");
+                "Chỉ mục cần khóa Gemini và chế độ AI hoặc cấu hình lập chỉ mục gợi ý.");
         }
         return new ReindexResponse(service.reindex());
     }
