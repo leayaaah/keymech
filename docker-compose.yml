@@ -62,6 +62,8 @@ services:
           echo "Loading Custom demo components"
           sql < /setup/03-custom-components-dev.sql
         fi
+        echo "Applying recommendation statistics migration"
+        sql < /setup/09-product-stats.sql
         echo "KeyMech database setup complete"
     volumes:
       - ./database/01-schema.sql:/setup/01-schema.sql:ro
@@ -71,6 +73,7 @@ services:
       - ./database/05-bank-transaction.sql:/setup/05-bank-transaction.sql:ro
       - ./database/06-order-payment-expiry.sql:/setup/06-order-payment-expiry.sql:ro
       - ./database/07-custom-order-delivery.sql:/setup/07-custom-order-delivery.sql:ro
+      - ./database/09-product-stats.sql:/setup/09-product-stats.sql:ro
   mailhog:
     image: mailhog/mailhog
     ports: ["1025:1025", "8025:8025"]

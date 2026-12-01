@@ -80,6 +80,10 @@ VietQR thử nghiệm hiển thị trên trang đặt hàng thành công và chi
 
 Staff và Admin đặt số lượng qua `PATCH /api/staff/products/{id}/stock` với JSON dạng `{"stockQuantity": 5}`. API `PUT /api/staff/products/{id}` dùng để lưu thông tin sản phẩm và giữ nguyên tồn kho hiện tại.
 
+## Gợi ý sản phẩm
+
+Trang chủ và trang chi tiết dùng [API gợi ý sản phẩm](docs/product-recommendation-api.md). Docker Compose áp dụng `database/09-product-stats.sql`. Với MariaDB ngoài Compose, chạy migration này trước khi khởi động backend mới.
+
 ## Chatbot G-04
 
 - Demo dùng `APP_CHATBOT_MODE=rule` mặc định. Để bật RAG, đặt `APP_CHATBOT_MODE=ai` và `GEMINI_API_KEY` trong môi trường của backend, rồi khởi động lại. Có thể đặt `GEMINI_CHAT_MODEL` theo quyền của khóa Gemini. RAG dùng MariaDB 11.8 và bảng `vector_store` trong `database/01-schema.sql`.

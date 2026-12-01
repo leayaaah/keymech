@@ -19,6 +19,7 @@ import org.springframework.ai.vectorstore.VectorStore;
 import org.springframework.ai.vectorstore.mariadb.MariaDBVectorStore;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Conditional;
@@ -34,7 +35,7 @@ import org.springframework.util.StringUtils;
 import vn.edu.iuh.keymech.repository.ChatProductRepository;
 
 @Configuration(proxyBeanMethods = false)
-@ConditionalOnProperty(name = "app.chatbot.mode", havingValue = "ai")
+@ConditionalOnExpression("'${app.chatbot.mode:rule}' == 'ai' or ${app.recommendations.index-enabled:false}")
 @Conditional(ChatbotAiConfig.GeminiKeyConfigured.class)
 class ChatbotAiConfig {
 
@@ -55,6 +56,7 @@ class ChatbotAiConfig {
     }
 
     @Bean
+    @ConditionalOnProperty(name = "app.chatbot.mode", havingValue = "ai")
     ChatClient chatbotChatClient(Client geminiClient,
                                 @Value("${spring.ai.google.genai.chat.model}") String model,
                                 @Value("${spring.ai.google.genai.chat.temperature}") double temperature) {
@@ -88,6 +90,7 @@ class ChatbotAiConfig {
     }
 
     @Bean(destroyMethod = "shutdownNow", defaultCandidate = false)
+    @ConditionalOnProperty(name = "app.chatbot.mode", havingValue = "ai")
     ExecutorService chatbotAiExecutor() {
         return new ThreadPoolExecutor(0, 4, 30, TimeUnit.SECONDS, new SynchronousQueue<>(),
             Thread.ofPlatform().name("chatbot-ai-", 1).factory());
@@ -100,6 +103,7 @@ class ChatbotAiConfig {
 
     @Bean
     @Primary
+    @ConditionalOnProperty(name = "app.chatbot.mode", havingValue = "ai")
     AiChatbotService aiChatbotService(RuleBasedChatbotService rule, ChatProductRepository products,
                                       ChatCatalog catalog, VectorStore store, ChatClient chatClient,
                                       @Qualifier("chatbotEmbeddings") ChatQueryEmbeddings embeddings,

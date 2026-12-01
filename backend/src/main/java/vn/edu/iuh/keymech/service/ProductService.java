@@ -48,7 +48,7 @@ public class ProductService {
                 f.minPrice(), f.maxPrice(), f.keyword());
 
         Page<Product> pageProduct = productRepository.findAll(spec, pageRequest);
-        return pageProduct.map(this::toResponse);
+        return pageProduct.map(ProductService::toResponse);
     }
 
     /**
@@ -77,7 +77,7 @@ public class ProductService {
         };
     }
 
-    private ProductsResponse toResponse(Product p) {
+    static ProductsResponse toResponse(Product p) {
         return new ProductsResponse(
                 p.getId(),
                 p.getName(),
@@ -104,7 +104,7 @@ public class ProductService {
                 p.getSpecs());
     }
 
-    private String shortDescription(String description) {
+    private static String shortDescription(String description) {
         if (description == null || description.isBlank()) {
             return "";
         }

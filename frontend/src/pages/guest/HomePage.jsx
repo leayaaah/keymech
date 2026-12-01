@@ -35,10 +35,10 @@ export function HomePage() {
   useEffect(() => {
     let active = true;
     productApi
-      .list({ page: 0, size: 4 })
+      .featured()
       .then((res) => {
         if (active) {
-          setFeatured((res?.content ?? []).slice(0, 4));
+          setFeatured(res?.products ?? []);
           setError(null);
         }
       })
