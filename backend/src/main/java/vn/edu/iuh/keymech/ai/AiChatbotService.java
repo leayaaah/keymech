@@ -180,7 +180,8 @@ public class AiChatbotService implements ChatbotService {
         boolean explanation = RuleBasedChatbotService.isExplanation(question);
         boolean requiresProducts = !explanation
             && (criteria.layout() != null || criteria.minPrice() != null || criteria.budget() != null
-                || "switch".equals(criteria.category()) || "ban-phim-co".equals(criteria.category()));
+                || "switch".equals(criteria.category()) || "ban-phim-co".equals(criteria.category())
+                || "pcb".equals(criteria.category()) || "stabilizer".equals(criteria.category()));
         var eligibleIds = explanation ? List.<Long>of() : products.findAvailableCatalogIds(
             criteria.layout(), criteria.minPrice(), criteria.budget(), criteria.category());
         if (!eligibleIds.isEmpty()) providerStarted.set(true);

@@ -275,9 +275,10 @@ class RuleBasedChatbotServiceTest {
         assertTrue(response.answer().contains("chưa có switch silent được xác nhận còn hàng"));
     }
 
-    @Test
+    @ParameterizedTest
+    @ValueSource(strings = {"dung-cu-phu-kien", "stabilizer"})
     @DisplayName("Tư vấn Custom 75% dưới 2 triệu từ danh mục đang bán")
-    void reply_quietCustomBuild_suggestsComponentsInBothModes() {
+    void reply_quietCustomBuild_suggestsComponentsInBothModes(String stabilizerCategory) {
         var executor = mock(ExecutorService.class);
         var ai = new AiChatbotService(chatbot, products, catalog, null, null, null, executor, 8);
         String question = "mình muốn custom phím cơ dưới 2tr layout 75% gõ êm chút";
@@ -295,7 +296,7 @@ class RuleBasedChatbotServiceTest {
             part(3, "switch", "Silent Linear mẫu", 205_000, 3, null, "Linear", silent),
             part(4, "switch", "Silent hết hàng", 100_000, 0, null, "Linear", silent),
             part(5, "switch", "Silent thiếu gói", 105_000, 2, null, "Linear", silent),
-            part(6, "dung-cu-phu-kien", "Stabilizer mẫu", 140_000, 5, "75%", null,
+            part(6, stabilizerCategory, "Stabilizer mẫu", 140_000, 5, "75%", null,
                 "{\"componentType\":\"stabilizer\",\"platform\":\"Test75\"}"),
             part(7, "keycap", "Bộ keycap mẫu", 265_000, 5, "75%", null,
                 "{\"stem\":\"MX\",\"physicalLayout\":\"ANSI\",\"spacebarWidth\":\"6.25u\",\"rightShiftWidth\":\"1.75u\"}"),

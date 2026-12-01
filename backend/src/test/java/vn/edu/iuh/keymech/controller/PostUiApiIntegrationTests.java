@@ -7,6 +7,8 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpMethod;
@@ -26,6 +28,7 @@ import vn.edu.iuh.keymech.model.Product;
 import vn.edu.iuh.keymech.model.enums.Role;
 import vn.edu.iuh.keymech.model.enums.VisibilityStatus;
 import vn.edu.iuh.keymech.repository.CategoryRepository;
+import vn.edu.iuh.keymech.repository.ChatProductRepository;
 import vn.edu.iuh.keymech.repository.ProductRepository;
 import vn.edu.iuh.keymech.repository.UserRepository;
 import vn.edu.iuh.keymech.security.AppUserDetails;
@@ -50,6 +53,7 @@ class PostUiApiIntegrationTests {
     @Autowired UserRepository users;
     @Autowired ProductRepository products;
     @Autowired CategoryRepository categories;
+    @Autowired ChatProductRepository chatProducts;
     @Autowired EntityManager entityManager;
 
     private MockMvc mvc;
@@ -179,10 +183,11 @@ class PostUiApiIntegrationTests {
                 .andExpect(jsonPath("$.history[0].toStatus").value("ACCEPTED"));
     }
 
-    @Test
+    @ParameterizedTest
+    @ValueSource(strings = {"dung-cu-phu-kien", "stabilizer"})
     @DisplayName("C-03: lọc linh kiện theo kit và giữ bản chụp cấu hình khi gửi")
-    void customUsesCatalogPartsAndPreservesSnapshot() throws Exception {
-        BuildFixture parts = buildFixture(false);
+    void customUsesCatalogPartsAndPreservesSnapshot(String stabilizerCategory) throws Exception {
+        BuildFixture parts = buildFixture(false, stabilizerCategory);
         mvc.perform(get("/api/custom-requests/components").with(customer))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$[?(@.kit.productId == %d)].switches[0].quantity".formatted(parts.kit().getId())).value(org.hamcrest.Matchers.hasItem(3)));
@@ -205,6 +210,28 @@ class PostUiApiIntegrationTests {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.components[1].name").value(originalSwitch))
             .andExpect(jsonPath("$.components[1].unitPrice").value(205_000));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"pcb", "stabilizer"})
+    void chatFindsDedicatedCategoryAndTypedLegacyAccessories(String slug) throws Exception {
+        String specs = "{\"componentType\":\"%s\"}".formatted(slug);
+        Product dedicated = part(slug, "Linh kiện danh mục riêng", null, specs);
+        Product legacy = part("dung-cu-phu-kien", "Linh kiện danh mục cũ", null, specs);
+        Product unrelated = part("dung-cu-phu-kien", "Phụ kiện khác", null, "Thông số dạng văn bản");
+        dedicated.setPrice(BigDecimal.valueOf(80_000));
+        legacy.setPrice(BigDecimal.valueOf(80_000));
+        unrelated.setPrice(BigDecimal.valueOf(80_000));
+        entityManager.flush();
+
+        var expected = org.hamcrest.Matchers.containsInAnyOrder(dedicated.getId().intValue(), legacy.getId().intValue());
+        mvc.perform(post("/api/chat").with(customer).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"message\":\"Tìm %s 75%% dưới 100 nghìn\"}".formatted(slug)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.intent").value("recommend"))
+            .andExpect(jsonPath("$.products[*].id").value(expected));
+        org.junit.jupiter.api.Assertions.assertEquals(java.util.Set.of(dedicated.getId(), legacy.getId()),
+            java.util.Set.copyOf(chatProducts.findAvailableCatalogIds("75%", null, BigDecimal.valueOf(100_000), slug)));
     }
 
     @Test
@@ -246,6 +273,10 @@ class PostUiApiIntegrationTests {
     }
 
     private BuildFixture buildFixture(boolean bundledStabilizer) {
+        return buildFixture(bundledStabilizer, "dung-cu-phu-kien");
+    }
+
+    private BuildFixture buildFixture(boolean bundledStabilizer, String stabilizerCategory) {
         String keycapFit = "\"stem\":\"MX\",\"physicalLayout\":\"ANSI\",\"spacebarWidth\":\"6.25u\",\"rightShiftWidth\":\"1.75u\"";
         Product kit = part("kit-ban-phim", "Kit", null, """
             {"keys":84,"includes":"Case, Plate, PCB%s","hotSwap":true,"switchFamily":"MX","supportedPins":[3,5],
@@ -255,7 +286,7 @@ class PostUiApiIntegrationTests {
             {"pack":35,"pinCount":5,"switchFamily":"MX","stem":"MX"}
             """);
         Product keycaps = part("keycap", "Keycap", null, "{\"componentType\":\"keycap-set\"," + keycapFit + "}");
-        Product stabilizer = bundledStabilizer ? null : part("dung-cu-phu-kien", "Stabilizer", null, """
+        Product stabilizer = bundledStabilizer ? null : part(stabilizerCategory, "Stabilizer", null, """
             {"componentType":"stabilizer","platform":"Test75","mount":"plate-mount","sizes":["2u","6.25u"]}
             """);
         return new BuildFixture(kit, switches, keycaps, stabilizer);

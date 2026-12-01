@@ -162,7 +162,8 @@ public class CustomCatalogService {
         }
 
         boolean matchesStabilizer(Part kit) {
-            return category("dung-cu-phu-kien") && type("stabilizer") && same(kit, "platform")
+            return (category("stabilizer") || category("dung-cu-phu-kien"))
+                && type("stabilizer") && same(kit, "platform")
                 && field("mount").equalsIgnoreCase(kit.field("stabilizerMount"))
                 && sizes("sizes").equals(kit.sizes("stabilizerSizes"));
         }

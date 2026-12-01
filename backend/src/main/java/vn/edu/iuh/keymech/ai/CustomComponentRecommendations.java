@@ -49,11 +49,11 @@ final class CustomComponentRecommendations {
         boolean quiet = Boolean.TRUE.equals(context.quiet());
         String requestedSwitch = context.switchName();
         boolean bundledPcb = included(kit, "PCB");
-        Component pcb = bundledPcb || kit == null ? null : first(available, part -> part.type("pcb")
+        Component pcb = bundledPcb || kit == null ? null : first(available, part -> part.accessoryType("pcb")
             && matchesLayout(part, layout) && matchesPlatform(kit, part));
         Component board = pcb == null ? kit : pcb;
         boolean bundledStabilizer = included(kit, "stabilizer");
-        Component stabilizer = bundledStabilizer || board == null ? null : first(available, part -> part.type("stabilizer")
+        Component stabilizer = bundledStabilizer || board == null ? null : first(available, part -> part.accessoryType("stabilizer")
             && matchesPlatform(board, part) && (matchesLayout(part, layout) || part.product().getLayout() == null));
         Component keycap = available.stream().filter(part -> part.inCategory("keycap"))
             .filter(part -> part.type("keycap-set") || KEYCAP_SET.matcher(part.name()).find())
@@ -221,6 +221,7 @@ final class CustomComponentRecommendations {
         String name() { return RuleBasedChatbotService.normalize(product.getName()); }
         boolean type(String type) { return type.equalsIgnoreCase(field("componentType")); }
         boolean inCategory(String slug) { return slug.equals(product.getCategory().getSlug()); }
+        boolean accessoryType(String type) { return (inCategory(type) || inCategory("dung-cu-phu-kien")) && type(type); }
         boolean silent() {
             var flag = specs.path("silent");
             return flag.isBoolean() && flag.asBoolean();
