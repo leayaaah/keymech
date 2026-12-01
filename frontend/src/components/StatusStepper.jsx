@@ -31,7 +31,7 @@ const STEP_CONFIG = {
 /**
  * Thanh tiến trình trạng thái dùng chung cho Custom Request và Order.
  */
-export default function StatusStepper({ type, status, linkedDelivery = false }) {
+export default function StatusStepper({ type, status, linkedDelivery = false, connected = false }) {
   const config = STEP_CONFIG[type];
   if (!config) return null;
 
@@ -58,7 +58,7 @@ export default function StatusStepper({ type, status, linkedDelivery = false }) 
   const lastIndex = steps.length - 1;
 
   return (
-    <ol className="km-stepper" aria-label={config.ariaLabel}>
+    <ol className={connected ? 'km-stepper km-stepper--connected' : 'km-stepper'} aria-label={config.ariaLabel}>
       {steps.map((step, index) => {
         const isDone =
           activeIndex !== -1 &&

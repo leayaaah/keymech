@@ -1030,6 +1030,48 @@ img {
   font-weight: 700;
 }
 
+.km-stepper--connected {
+  --step-circle-size: 40px;
+  --step-connector-height: 3px;
+  grid-template-columns: none;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 0;
+}
+
+.km-stepper--connected .km-step {
+  position: relative;
+  flex-direction: column;
+  text-align: center;
+}
+
+.km-stepper--connected .km-step:not(:last-child)::after {
+  position: absolute;
+  z-index: 0;
+  top: calc((var(--step-circle-size) - var(--step-connector-height)) / 2);
+  left: 50%;
+  width: 100%;
+  height: var(--step-connector-height);
+  background-color: var(--color-border);
+  content: '';
+}
+
+.km-stepper--connected .km-step--done:not(:last-child)::after {
+  background-color: var(--color-primary);
+}
+
+.km-stepper--connected .km-step-circle {
+  z-index: 1;
+  width: var(--step-circle-size);
+  height: var(--step-circle-size);
+}
+
+.km-stepper--connected .km-step--done .km-step-circle {
+  background-color: var(--color-primary);
+  border-color: var(--color-primary);
+  color: var(--color-text-on-dark);
+}
+
 .km-stepper-terminated {
   display: flex;
   align-items: center;
@@ -1224,9 +1266,16 @@ img {
 }
 
 @media (max-width: 600px) {
-  .km-stepper {
+  .km-stepper:not(.km-stepper--connected) {
     grid-template-columns: 1fr;
-    padding: var(--space-3) var(--space-4);
     gap: var(--space-2);
+  }
+
+  .km-stepper {
+    padding: var(--space-3) var(--space-4);
+  }
+
+  .km-stepper--connected {
+    --step-circle-size: 32px;
   }
 }

@@ -6,6 +6,7 @@ import ErrorState from '../../components/ErrorState';
 import formatVND from '../../utils/formatVND';
 import CustomConfigurationSummary from '../../components/CustomConfigurationSummary';
 import StatusStepper from '../../components/StatusStepper';
+import { useAuth } from '../../hooks/useAuth';
 import { formatDateTime } from '../../utils/formatDate';
 import { customStatusLabels, orderStatusLabels } from '../../utils/orderLabels';
 import { getFeatureErrorMessage } from '../../utils/apiError';
@@ -30,6 +31,7 @@ function customBadgeClass(status) {
  */
 export function CustomerCustomRequestDetailPage() {
   const { id } = useParams();
+  const { user } = useAuth();
   const [req, setReq] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -165,7 +167,7 @@ export function CustomerCustomRequestDetailPage() {
         </div>
       </div>
 
-      <StatusStepper type="custom" status={req.status} linkedDelivery={Boolean(req.linkedOrder)} />
+      <StatusStepper type="custom" status={req.status} linkedDelivery={Boolean(req.linkedOrder)} connected />
 
       {req.linkedOrder && (
         <section className="km-account-card">
@@ -323,30 +325,36 @@ export function CustomerCustomRequestDetailPage() {
 
       {/* Modals (Figma 3:4507, 3:4518, 3:4529) */}
       {modal && (
-        <div className="km-modal-backdrop" role="dialog" aria-modal="true">
+        <div className="km-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="custom-modal-title">
           <div className="km-modal" style={{ maxHeight: '90dvh', overflowY: 'auto' }}>
             {modal === 'accept' && (
-              <form onSubmit={handleAccept}>
-                <h2>Xác nhận giao hàng</h2>
-                <p className="km-auth-subtitle">
-                  Thanh toán <strong>{formatVND(req.quotedPrice)}</strong> khi nhận hàng. Giá đã gồm phí giao.
-                  Sau khi xác nhận, bạn không thể hủy đơn Custom.
-                </p>
+              <form className="km-form km-custom-shipping-form" onSubmit={handleAccept}>
+                <header className="km-custom-shipping-heading">
+                  <h2 id="custom-modal-title">Xác nhận giao hàng</h2>
+                  <p className="km-auth-subtitle">Kiểm tra thông tin người nhận trước khi đặt đơn.</p>
+                </header>
                 <div className="km-field">
                   <label htmlFor="custom-receiver-name" className="km-label">Tên người nhận</label>
                   <input id="custom-receiver-name" name="receiverName" className="km-input"
-                    autoComplete="shipping name" maxLength={100} required disabled={acting} />
+                    defaultValue={user?.fullName ?? ''} autoComplete="shipping name"
+                    maxLength={100} required disabled={acting} />
                 </div>
                 <div className="km-field">
                   <label htmlFor="custom-receiver-phone" className="km-label">Số điện thoại</label>
                   <input id="custom-receiver-phone" name="receiverPhone" className="km-input" type="tel"
-                    autoComplete="shipping tel" maxLength={15} required disabled={acting} />
+                    defaultValue={user?.phone ?? ''} autoComplete="shipping tel"
+                    maxLength={15} required disabled={acting} />
                 </div>
                 <div className="km-field">
                   <label htmlFor="custom-shipping-address" className="km-label">Địa chỉ giao hàng</label>
                   <textarea id="custom-shipping-address" name="shippingAddress" className="km-textarea" rows={2}
-                    autoComplete="shipping street-address" maxLength={255} required disabled={acting} />
+                    defaultValue={user?.address ?? ''} autoComplete="shipping street-address"
+                    maxLength={255} required disabled={acting} />
                 </div>
+                <p className="km-alert-info">
+                  Thanh toán <strong>{formatVND(req.quotedPrice)}</strong> khi nhận hàng. Giá đã gồm phí giao.
+                  Sau khi xác nhận, bạn không thể hủy đơn Custom.
+                </p>
                 <div className="km-modal-actions">
                   <button type="button" className="km-btn km-btn-soft" onClick={() => setModal(null)} disabled={acting}>
                     Quay lại
@@ -367,7 +375,7 @@ export function CustomerCustomRequestDetailPage() {
                       <path d="M12 9v4M12 17h.01" strokeLinecap="round" />
                     </svg>
                   </span>
-                  <h2 style={{ margin: 0 }}>Từ chối báo giá?</h2>
+                  <h2 id="custom-modal-title" style={{ margin: 0 }}>Từ chối báo giá?</h2>
                 </div>
                 <p className="km-auth-subtitle">
                   Từ chối báo giá sẽ chuyển yêu cầu sang trạng thái <strong>Đã hủy</strong> với ghi chú &ldquo;Khách từ chối báo giá&rdquo;.
@@ -397,7 +405,7 @@ export function CustomerCustomRequestDetailPage() {
                       <path d="M12 9v4M12 17h.01" strokeLinecap="round" />
                     </svg>
                   </span>
-                  <h2 style={{ margin: 0 }}>Hủy yêu cầu Custom?</h2>
+                  <h2 id="custom-modal-title" style={{ margin: 0 }}>Hủy yêu cầu Custom?</h2>
                 </div>
                 <p className="km-auth-subtitle">
                   Bạn có chắc muốn hủy yêu cầu Custom này? Thao tác không thể hoàn tác.
