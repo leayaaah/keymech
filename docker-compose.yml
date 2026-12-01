@@ -35,7 +35,7 @@ services:
     command:
       - |
         sql() {
-          mariadb --protocol=tcp -h db -u root --default-character-set=utf8mb4 "$${MARIADB_DATABASE}" "$$@"
+          mariadb --no-defaults --protocol=tcp -h db -u root --default-character-set=utf8mb4 "$${MARIADB_DATABASE}" "$$@"
         }
         base_tables=$$(sql -N -e "SELECT COUNT(*) FROM information_schema.tables
           WHERE table_schema = DATABASE() AND table_name IN ('users', 'categories', 'products', 'custom_requests')")
@@ -62,6 +62,8 @@ services:
           echo "Loading Custom demo components"
           sql < /setup/03-custom-components-dev.sql
         fi
+        echo "Normalizing product catalog"
+        sql < /setup/08-catalog-normalize.sql
         echo "Applying recommendation statistics migration"
         sql < /setup/09-product-stats.sql
         sql < /setup/10-product-affinities.sql
@@ -74,6 +76,7 @@ services:
       - ./database/05-bank-transaction.sql:/setup/05-bank-transaction.sql:ro
       - ./database/06-order-payment-expiry.sql:/setup/06-order-payment-expiry.sql:ro
       - ./database/07-custom-order-delivery.sql:/setup/07-custom-order-delivery.sql:ro
+      - ./database/08-catalog-normalize.sql:/setup/08-catalog-normalize.sql:ro
       - ./database/09-product-stats.sql:/setup/09-product-stats.sql:ro
       - ./database/10-product-affinities.sql:/setup/10-product-affinities.sql:ro
   mailhog:

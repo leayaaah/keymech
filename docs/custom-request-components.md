@@ -25,13 +25,15 @@ Khi trạng thái thay đổi, hệ thống gửi email bất đồng bộ cho c
 | Kit, danh mục `kit-ban-phim` | `includes` liệt kê `Case`, `Plate`, `PCB` và `Stabilizer` nếu đi kèm. Cần `keys`, `hotSwap`, `switchFamily`, `supportedPins`, `stem`, `physicalLayout`, `spacebarWidth`, `rightShiftWidth`. Nếu kit chưa kèm stabilizer, cần thêm `platform`, `stabilizerMount`, `stabilizerSizes`. Layout lấy từ cột `products.layout`. |
 | Switch, danh mục `switch` | `switchFamily`, `stem`, `pinCount`, `pack`. Loại Linear, Tactile hoặc Clicky lấy từ `products.switch_type`. |
 | Keycap, danh mục `keycap` | `componentType=keycap-set`, `stem`, `physicalLayout`, `spacebarWidth`, `rightShiftWidth` khớp kit. Cột `products.layout` hoặc mảng `supportedLayouts` phải có layout của kit. |
-| Stabilizer, danh mục `dung-cu-phu-kien` | `componentType=stabilizer`, `platform`, `mount`, `sizes` khớp thông số của kit. |
+| Stabilizer, danh mục `stabilizer` hoặc `dung-cu-phu-kien` trên dữ liệu cũ | `componentType=stabilizer`, `platform`, `mount`, `sizes` khớp thông số của kit. |
 
 Sản phẩm thiếu dữ liệu để xác nhận tương thích sẽ không xuất hiện trong form. Việc gửi yêu cầu kiểm tra tồn hiện tại, không giữ hàng. Phần tạm tính linh kiện và báo giá của nhân viên được lưu riêng.
 
 ## CSDL và kiểm thử
 
-Compose chờ MariaDB sẵn sàng rồi chạy dịch vụ `db-setup`. Dịch vụ chạy `01-schema.sql` khi thiếu bảng nền và nạp `02-data.sql` nếu các bảng người dùng, danh mục, sản phẩm đều trống. Sau đó nó áp dụng `04-custom-request-components.sql` để tạo bảng linh kiện C-03, giữ dữ liệu hiện có. Seed `03-custom-components-dev.sql` bổ sung dữ liệu demo cho 60%, 65%, 75%, TKL và Fullsize và có thể chạy lại.
+Compose chờ MariaDB sẵn sàng rồi chạy `db-setup`. Dịch vụ nạp `01-schema.sql` khi thiếu bảng nền và nạp `02-data.sql` nếu các bảng người dùng, danh mục và sản phẩm đều trống. Sau các migration 04–07, Compose nạp seed demo 03 nếu được bật, rồi chạy `08-catalog-normalize.sql` để chuẩn hóa danh mục và bổ sung dữ liệu tương thích cho Tofu65 3.0, ACR Pro 68, Q3 và Tofu84.
+
+Migration 08 chạy trong một giao dịch và có thể chạy lại. Nó giữ ID và dữ liệu bán hàng như giá, tồn kho, ảnh, trạng thái của sản phẩm hiện có. Các khóa `specs` trong migration được chuẩn hóa lại và các khóa JSON bổ sung được giữ. Nếu danh mục đã có tên chuẩn với slug cũ, migration đổi slug trên cùng ID. Các stabilizer mới dùng ID do MariaDB cấp. Nếu chạy thủ công, dùng CLI `mariadb --no-defaults` ở chế độ batch.
 
 ### Kịch bản demo
 
@@ -49,7 +51,7 @@ docker compose up -d
 docker compose wait db-setup
 ```
 
-Xem chi tiết bằng `docker compose logs db-setup`. Seed demo dùng cho local dev/test. Đặt `KEYMECH_SEED_DEMO=0` trong `.env` để bỏ qua lượt nạp demo.
+Xem chi tiết bằng `docker compose logs db-setup`. Seed demo dùng cho local dev/test. Đặt `KEYMECH_SEED_DEMO=0` trong `.env` để bỏ qua lượt nạp demo. Migration 08 vẫn chạy. Khi dùng RAG với chỉ mục đã có, Admin có thể dựng lại chỉ mục sau khi catalog được chuẩn hóa theo hướng dẫn trong README.
 
 Nếu volume đã có mật khẩu root riêng, đặt `MARIADB_ROOT_PASSWORD` trong `.env` bằng mật khẩu hiện có để Compose kết nối và chạy SQL. Nếu backend đang dùng `DB_USERNAME=root`, `DB_PASSWORD` cũng cần khớp mật khẩu root hiện có.
 
