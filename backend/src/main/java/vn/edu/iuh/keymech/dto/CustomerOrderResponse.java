@@ -4,6 +4,8 @@ import com.fasterxml.jackson.annotation.JsonFormat;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
+import vn.edu.iuh.keymech.model.CustomRequestComponent.Slot;
 import vn.edu.iuh.keymech.model.enums.OrderStatus;
 import vn.edu.iuh.keymech.model.enums.PaymentMethod;
 import vn.edu.iuh.keymech.model.enums.PaymentStatus;
@@ -15,6 +17,8 @@ public record CustomerOrderResponse(
     PaymentStatus paymentStatus, OrderStatus status, BigDecimal totalAmount, List<OrderLineResponse> items,
     Long paymentRemainingSeconds, boolean canCancel, Long customRequestId, String trackingCode
 ) {
+    public record Reorder(Map<Slot, Long> customParts) {}
+
     public record Summary(
         Long id, String orderCode,
         @JsonFormat(pattern = "uuuu-MM-dd'T'HH:mm:ss") LocalDateTime orderDate,

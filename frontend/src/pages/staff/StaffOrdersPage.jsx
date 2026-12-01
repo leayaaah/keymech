@@ -195,7 +195,12 @@ function OrdersList({ params, setParams }) {
                 {result.content.map((order) => (
                   <tr role="row" key={order.id}>
                     <td role="cell" data-label="Mã đơn">
-                      <strong>{order.orderCode}</strong>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '6px' }}>
+                        <strong>{order.orderCode}</strong>
+                        <span className={order.customRequestId != null ? 'km-badge km-badge--info' : 'km-badge km-badge--neutral'}>
+                          {order.customRequestId != null ? 'Đơn Custom' : 'Đơn mua hàng'}
+                        </span>
+                      </div>
                     </td>
                     <td role="cell" data-label="Khách hàng">
                       <div>{order.customerName}</div>

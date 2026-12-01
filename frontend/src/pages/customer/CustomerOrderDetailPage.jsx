@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import { orderApi } from '../../api/orderApi';
 import ErrorState from '../../components/ErrorState';
 import Loading from '../../components/Loading';
+import ReorderButton from '../../components/ReorderButton';
 import { formatDateTime } from '../../utils/formatDate';
 import formatVND from '../../utils/formatVND';
 import {
@@ -152,6 +153,7 @@ function OrderDetail({ id, success }) {
               {paymentStatusLabels[order.paymentStatus] || order.paymentStatus}
             </span>
           )}
+          {order.status === 'COMPLETED' && <ReorderButton orderId={order.id} />}
         </div>
       </div>
 

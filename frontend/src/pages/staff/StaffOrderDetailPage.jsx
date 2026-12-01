@@ -6,6 +6,7 @@ import Loading from '../../components/Loading';
 import { formatDateTime } from '../../utils/formatDate';
 import formatVND from '../../utils/formatVND';
 import {
+  customStatusLabels,
   orderStatusLabels,
   paymentMethodLabels,
   paymentStatusLabels,
@@ -133,7 +134,7 @@ function OrderDetail({ id }) {
 
       <div className="km-portal-top">
         <div>
-          <h1 className="km-portal-title">Đơn hàng {order.orderCode}</h1>
+          <h1 className="km-portal-title">{isCustom ? 'Đơn Custom' : 'Đơn mua hàng'} {order.orderCode}</h1>
           <p className="km-auth-subtitle">Đặt lúc {formatDateTime(order.orderDate)}</p>
         </div>
         <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
@@ -150,8 +151,11 @@ function OrderDetail({ id }) {
       <div className="km-panel" style={{ padding: 'var(--space-5)' }}>
         {isCustom && (
           <Link className="km-auth-link" to={`/staff/custom-requests/${order.customRequestId}`}>
-            Xem yêu cầu Custom
+            Xem tiến độ lắp ráp Custom
           </Link>
+        )}
+        {isCustom && order.customStatus && (
+          <p className="km-field-hint">{customStatusLabels[order.customStatus]}</p>
         )}
         {awaitsAssembly && <p className="km-field-hint">Xác nhận hoàn tất lắp ráp trước khi giao.</p>}
         {awaitsCod && <p className="km-field-hint">Xác nhận đã thu COD trước khi đánh dấu đã giao.</p>}

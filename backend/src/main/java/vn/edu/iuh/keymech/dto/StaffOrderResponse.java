@@ -19,6 +19,6 @@ public record StaffOrderResponse(
     public record Summary(
         Long id, String orderCode, Long customerId, String customerName, String customerEmail,
         @JsonFormat(pattern = "uuuu-MM-dd'T'HH:mm:ss") LocalDateTime orderDate,
-        OrderStatus status, PaymentStatus paymentStatus, BigDecimal totalAmount
+        OrderStatus status, PaymentStatus paymentStatus, BigDecimal totalAmount, Long customRequestId
     ) {}
 }

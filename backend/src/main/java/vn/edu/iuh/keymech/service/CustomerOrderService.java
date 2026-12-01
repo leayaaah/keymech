@@ -1,7 +1,9 @@
 package vn.edu.iuh.keymech.service;
 
+import jakarta.servlet.http.HttpSession;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.stream.Collectors;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -15,7 +17,9 @@ import vn.edu.iuh.keymech.dto.OrderLineResponse;
 import vn.edu.iuh.keymech.dto.PageResponse;
 import vn.edu.iuh.keymech.exception.BusinessException;
 import vn.edu.iuh.keymech.exception.ResourceNotFoundException;
+import vn.edu.iuh.keymech.model.CustomRequestComponent;
 import vn.edu.iuh.keymech.model.Order;
+import vn.edu.iuh.keymech.model.OrderItem;
 import vn.edu.iuh.keymech.model.enums.OrderStatus;
 import vn.edu.iuh.keymech.repository.OrderRepository;
 
@@ -26,10 +30,12 @@ public class CustomerOrderService {
 
     private final OrderRepository orders;
     private final OrderCancellationService cancellations;
+    private final CartService cart;
 
-    public CustomerOrderService(OrderRepository orders, OrderCancellationService cancellations) {
+    public CustomerOrderService(OrderRepository orders, OrderCancellationService cancellations, CartService cart) {
         this.orders = orders;
         this.cancellations = cancellations;
+        this.cart = cart;
     }
 
     @Transactional(readOnly = true)
@@ -49,14 +55,38 @@ public class CustomerOrderService {
 
     @Transactional(readOnly = true)
     public CustomerOrderResponse detail(long userId, long id) {
+        return toDetail(ownedOrder(userId, id));
+    }
+
+    @Transactional(readOnly = true)
+    public CustomerOrderResponse.Reorder reorder(long userId, long id, HttpSession session) {
+        Order order = ownedOrder(userId, id);
+        if (order.getStatus() != OrderStatus.COMPLETED) {
+            throw new BusinessException("ORDER_NOT_REORDERABLE", "Chỉ có thể mua lại đơn đã hoàn thành.");
+        }
+        var custom = order.getCustomRequest();
+        if (custom != null) {
+            var parts = custom.getComponents().stream()
+                .collect(Collectors.toMap(CustomRequestComponent::slot, CustomRequestComponent::productId));
+            return new CustomerOrderResponse.Reorder(parts);
+        }
+        if (order.getItems().isEmpty()) {
+            throw new BusinessException("ORDER_NOT_REORDERABLE", "Đơn này không có sản phẩm để mua lại.");
+        }
+        var quantities = order.getItems().stream()
+            .collect(Collectors.toMap(item -> item.getProduct().getId(), OrderItem::getQuantity));
+        cart.addOrderItems(quantities, session);
+        return new CustomerOrderResponse.Reorder(null);
+    }
+
+    private Order ownedOrder(long userId, long id) {
         requirePositiveOrderId(id);
-        Order order = orders.findByIdAndUserId(id, userId).orElseThrow(() -> {
+        return orders.findByIdAndUserId(id, userId).orElseThrow(() -> {
             if (orders.existsById(id)) {
                 return new AccessDeniedException("Bạn không có quyền xem đơn hàng này");
             }
             return new ResourceNotFoundException("Không tìm thấy đơn hàng");
         });
-        return toDetail(order);
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)

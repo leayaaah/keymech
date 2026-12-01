@@ -165,9 +165,10 @@ public class StaffOrderService {
 
     private StaffOrderResponse.Summary toSummary(Order order) {
         var customer = order.getUser();
+        var customRequest = order.getCustomRequest();
         return new StaffOrderResponse.Summary(order.getId(), order.getOrderCode(), customer.getId(),
             customer.getFullName(), customer.getEmail(), order.getOrderDate(), order.getStatus(),
-            order.getPaymentStatus(), order.getTotalAmount());
+            order.getPaymentStatus(), order.getTotalAmount(), customRequest == null ? null : customRequest.getId());
     }
 
     private StaffOrderResponse toDetail(Order order) {

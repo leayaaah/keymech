@@ -4,6 +4,7 @@ import { orderApi } from '../../api/orderApi';
 import EmptyState from '../../components/EmptyState';
 import ErrorState from '../../components/ErrorState';
 import Loading from '../../components/Loading';
+import ReorderButton from '../../components/ReorderButton';
 import { formatDate } from '../../utils/formatDate';
 import formatVND from '../../utils/formatVND';
 import {
@@ -132,10 +133,7 @@ export default function CustomerOrdersPage() {
                   </div>
                   <div className="km-order-actions">
                     {order.status === 'COMPLETED' && (
-                      <span className="km-order-rebuy">
-                        <button type="button" className="km-btn km-btn-ghost" disabled aria-describedby={`rebuy-${order.id}`}>Mua lại</button>
-                        <small id={`rebuy-${order.id}`}>Sắp có</small>
-                      </span>
+                      <ReorderButton orderId={order.id} />
                     )}
                     <Link to={`/customer/orders/${order.id}`} className="km-btn km-btn-soft">
                       Xem chi tiết

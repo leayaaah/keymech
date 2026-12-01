@@ -56,14 +56,21 @@ function customBadgeClass(status) {
  */
 export function CustomerCustomRequestsPage() {
   const location = useLocation();
-  return <CustomRequestsContent key={location.key} draft={readCustomDraft(location.search)} />;
+  const reorderParts = location.state?.reorderParts;
+  return (
+    <CustomRequestsContent
+      key={location.key}
+      draft={reorderParts ? null : readCustomDraft(location.search)}
+      reorderParts={reorderParts}
+    />
+  );
 }
 
-function CustomRequestsContent({ draft }) {
+function CustomRequestsContent({ draft, reorderParts }) {
   const { user } = useAuth();
   const navigate = useNavigate();
 
-  const [tab, setTab] = useState(draft ? 'create' : 'list');
+  const [tab, setTab] = useState(draft || reorderParts ? 'create' : 'list');
   const [requests, setRequests] = useState([]);
   const [page, setPage] = useState(0);
   const [totalPages, setTotalPages] = useState(0);
@@ -73,6 +80,7 @@ function CustomRequestsContent({ draft }) {
   const [catalog, setCatalog] = useState({ options: null, error: '' });
   const [catalogRevision, setCatalogRevision] = useState(0);
   const pendingDraft = useRef(draft);
+  const pendingReorder = useRef(reorderParts);
 
   // Form state
   const [form, setForm] = useState({
@@ -104,6 +112,19 @@ function CustomRequestsContent({ draft }) {
         const parts = draftParts(pendingDraft.current, options);
         pendingDraft.current = null;
         setForm((current) => ({ ...current, ...parts }));
+      }
+      if (pendingReorder.current) {
+        const oldParts = pendingReorder.current;
+        pendingReorder.current = null;
+        const kit = options.find((option) => option.kit.productId === oldParts.KIT);
+        const match = (choices, id) => String(choices?.find((part) => part.productId === id)?.productId ?? '');
+        setForm((current) => ({
+          ...current,
+          kitProductId: String(kit?.kit.productId ?? ''),
+          switchProductId: match(kit?.switches, oldParts.SWITCH),
+          keycapProductId: match(kit?.keycaps, oldParts.KEYCAP),
+          stabilizerProductId: match(kit?.stabilizers, oldParts.STABILIZER),
+        }));
       }
     }).catch((err) => {
       if (active) setCatalog({ options: null, error: getFeatureErrorMessage(err, 'Không thể tải linh kiện.') });
@@ -247,6 +268,11 @@ function CustomRequestsContent({ draft }) {
 
           <form className="km-account-card" onSubmit={handleSubmit} noValidate>
             <h2>Cấu hình mong muốn</h2>
+            {reorderParts && (
+              <p className="km-alert-info">
+                Kiểm tra cấu hình mua lại, chọn các linh kiện còn thiếu và gửi yêu cầu báo giá mới.
+              </p>
+            )}
             <p className="km-field-hint">Các trường có dấu * là bắt buộc.</p>
             <button
               type="button"

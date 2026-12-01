@@ -207,6 +207,11 @@ class PostUiApiIntegrationTests {
         var accepted = mvc.perform(put(mine + "/accept").with(customer).contentType(MediaType.APPLICATION_JSON)
                 .content(accept)).andExpect(status().isOk()).andReturn();
         Number orderId = JsonPath.read(accepted.getResponse().getContentAsString(), "$.linkedOrder.id");
+        String orderCode = JsonPath.read(accepted.getResponse().getContentAsString(), "$.linkedOrder.orderCode");
+        mvc.perform(get("/api/staff/orders").with(staff).param("keyword", orderCode))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.content.length()").value(1))
+            .andExpect(jsonPath("$.content[0].customRequestId").value(id.intValue()));
         mvc.perform(put(mine + "/accept").with(customer).contentType(MediaType.APPLICATION_JSON).content(accept))
             .andExpect(status().isOk()).andExpect(jsonPath("$.linkedOrder.id").value(orderId.intValue()));
         entityManager.clear();
@@ -254,6 +259,15 @@ class PostUiApiIntegrationTests {
             .andExpect(jsonPath("$.history[0].toStatus").value("COMPLETED"))
             .andExpect(jsonPath("$.linkedOrder.trackingCode").value("KM-TEST-1"))
             .andExpect(jsonPath("$.linkedOrder.status").value("COMPLETED"));
+        var reorderSession = new MockHttpSession();
+        mvc.perform(post(customerOrder + "/reorder").with(customer).session(reorderSession))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.customParts.KIT").value(parts.kit().getId()))
+            .andExpect(jsonPath("$.customParts.SWITCH").value(parts.switches().getId()))
+            .andExpect(jsonPath("$.customParts.KEYCAP").value(parts.keycaps().getId()))
+            .andExpect(jsonPath("$.customParts.STABILIZER").value(parts.stabilizer().getId()));
+        mvc.perform(get("/api/cart").with(customer).session(reorderSession))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.items").isEmpty());
     }
 
     private ResultActions updateStatus(

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -19,6 +20,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.annotation.Transactional;
@@ -101,6 +103,7 @@ class StaffOrderIntegrationTests {
             .andExpect(jsonPath("$.totalElements").value(3))
             .andExpect(jsonPath("$.totalPages").value(2))
             .andExpect(jsonPath("$.content[0].id").value(last.getId()))
+            .andExpect(jsonPath("$.content[0].customRequestId").doesNotExist())
             .andExpect(jsonPath("$.content[0].orderDate").value("2026-11-18T23:59:59"));
         mvc.perform(get("/api/staff/orders").with(user("admin").roles("ADMIN"))
                 .param("keyword", customer.getEmail()).param("fromDate", "2026-11-17")
@@ -278,6 +281,36 @@ class StaffOrderIntegrationTests {
             .andExpect(status().isNotFound()).andExpect(jsonPath("$.error").value("NOT_FOUND"));
         mvc.perform(get("/api/orders/my")).andExpect(status().isUnauthorized());
         mvc.perform(get("/api/orders/my").with(user("admin").roles("ADMIN"))).andExpect(status().isForbidden());
+    }
+
+    @Test
+    void reorderAddsCurrentCatalogItemsToOwnedCustomerCart() throws Exception {
+        Order completed = order("REORDER", "2026-11-18T10:00:00", OrderStatus.COMPLETED);
+        Order confirmed = order("ACTIVE", "2026-11-18T10:00:00", OrderStatus.CONFIRMED);
+        var principal = user(new AppUserDetails(customer));
+        var session = new MockHttpSession();
+        String reorder = "/api/orders/my/" + completed.getId() + "/reorder";
+        mvc.perform(post(reorder)).andExpect(status().isUnauthorized());
+        mvc.perform(post(reorder).with(user(staff))).andExpect(status().isForbidden());
+        mvc.perform(post("/api/orders/my/" + confirmed.getId() + "/reorder").with(principal).session(session))
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.error").value("ORDER_NOT_REORDERABLE"));
+
+        var item = "{\"productId\":" + product.getId() + ",\"quantity\":1}";
+        mvc.perform(post("/api/cart/items").with(principal).session(session)
+                .contentType(MediaType.APPLICATION_JSON).content(item)).andExpect(status().isOk());
+        mvc.perform(post(reorder).with(principal).session(session)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.customParts").doesNotExist());
+        mvc.perform(get("/api/cart").with(principal).session(session))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].quantity").value(3))
+            .andExpect(jsonPath("$.items[0].price").value(250));
+        assertThat(product.getStockQuantity()).isEqualTo(5);
+
+        product.setStockQuantity(4);
+        entityManager.flush();
+        mvc.perform(post(reorder).with(principal).session(session)).andExpect(status().isConflict())
+            .andExpect(jsonPath("$.error").value("OUT_OF_STOCK"));
+        mvc.perform(get("/api/cart").with(principal).session(session))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].quantity").value(3));
     }
 
     private org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder change(
