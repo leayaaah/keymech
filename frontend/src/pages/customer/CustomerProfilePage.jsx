@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
 import authApi from '../../api/authApi';
 import userApi from '../../api/userApi';
@@ -8,8 +9,17 @@ import { toast } from '../../utils/toast';
 import '../../styles/auth.css';
 import '../../styles/customer.css';
 
+function getInitials(nameOrEmail) {
+  const raw = (nameOrEmail || 'KH').trim();
+  const parts = raw.split(/\s+/).filter(Boolean);
+  if (parts.length >= 2) {
+    return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+  }
+  return raw.slice(0, 2).toUpperCase();
+}
+
 /**
- * Trang Hồ sơ cá nhân Customer (Figma frame 3:562).
+ * Trang Hồ sơ cá nhân Customer (căn chỉnh theo thiết kế Stitch).
  * Tải thông tin từ GET /api/auth/me; lưu qua PUT /api/users/me rồi làm mới phiên.
  */
 export function CustomerProfilePage() {
@@ -80,6 +90,14 @@ export function CustomerProfilePage() {
     return Object.keys(next).length === 0;
   };
 
+  const handleReset = () => {
+    if (!savedProfile) return;
+    setFullName(savedProfile.fullName || '');
+    setPhone(savedProfile.phone || '');
+    setAddress(savedProfile.address || '');
+    setFieldErrors({});
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (saving || !hasChanges || !validate()) return;
@@ -128,13 +146,27 @@ export function CustomerProfilePage() {
 
   return (
     <>
-      <div>
-        <h1 className="km-page-title">Hồ sơ cá nhân</h1>
-        <p className="km-auth-subtitle">Quản lý thông tin và địa chỉ giao hàng của bạn.</p>
-      </div>
-
-      <form className="km-account-card" onSubmit={handleSubmit} noValidate>
-        <h2>Thông tin cơ bản</h2>
+      <form className="km-account-card km-account-form" onSubmit={handleSubmit} noValidate>
+        <header className="km-account-form-heading">
+          <h1 className="km-page-title">Hồ sơ cá nhân</h1>
+          <p className="km-auth-subtitle">Quản lý thông tin liên hệ và địa chỉ giao hàng mặc định của bạn.</p>
+        </header>
+        <div className="km-profile-hero">
+          <div className="km-profile-hero-left">
+            <span className="km-profile-avatar-lg" aria-hidden="true">
+              {getInitials(savedProfile?.fullName || email)}
+            </span>
+            <div className="km-profile-identity">
+              <strong>
+                {savedProfile?.fullName || fullName || 'Khách hàng'}
+              </strong>
+              <span>
+                {email}
+              </span>
+            </div>
+          </div>
+          <span className="km-badge km-badge--info">Khách hàng</span>
+        </div>
 
         <div className="km-form-row-2">
           <div className="km-field">
@@ -150,14 +182,16 @@ export function CustomerProfilePage() {
                 setFullName(e.target.value);
                 if (fieldErrors.fullName) setFieldErrors((p) => ({ ...p, fullName: '' }));
               }}
+              aria-invalid={Boolean(fieldErrors.fullName)}
+              aria-describedby={fieldErrors.fullName ? 'profile-fullname-error' : undefined}
               autoComplete="name"
             />
-            {fieldErrors.fullName && <p className="km-field-error">{fieldErrors.fullName}</p>}
+            {fieldErrors.fullName && <p id="profile-fullname-error" className="km-field-error">{fieldErrors.fullName}</p>}
           </div>
 
           <div className="km-field">
             <label htmlFor="profile-email" className="km-label">
-              Email
+              Email đăng nhập
             </label>
             <input
               id="profile-email"
@@ -167,7 +201,9 @@ export function CustomerProfilePage() {
               className="km-input km-input--readonly"
               value={email}
             />
-            <p id="profile-email-hint" className="km-field-hint">Chỉ đọc. Email dùng để đăng nhập và nhận thông báo.</p>
+            <p id="profile-email-hint" className="km-field-hint">
+              Chỉ đọc. Email dùng để đăng nhập và nhận thông báo đơn hàng.
+            </p>
           </div>
         </div>
 
@@ -180,13 +216,16 @@ export function CustomerProfilePage() {
             type="tel"
             className={`km-input ${fieldErrors.phone ? 'km-input--error' : ''}`}
             value={phone}
+            placeholder="09xxxxxxxx"
             onChange={(e) => {
               setPhone(e.target.value);
               if (fieldErrors.phone) setFieldErrors((p) => ({ ...p, phone: '' }));
             }}
+            aria-invalid={Boolean(fieldErrors.phone)}
+            aria-describedby={fieldErrors.phone ? 'profile-phone-error' : undefined}
             autoComplete="tel"
           />
-          {fieldErrors.phone && <p className="km-field-error">{fieldErrors.phone}</p>}
+          {fieldErrors.phone && <p id="profile-phone-error" className="km-field-error">{fieldErrors.phone}</p>}
         </div>
 
         <div className="km-field">
@@ -198,18 +237,44 @@ export function CustomerProfilePage() {
             type="text"
             className="km-input"
             value={address}
+            placeholder="Số nhà, tên đường, quận/huyện, tỉnh/thành"
             onChange={(e) => setAddress(e.target.value)}
             autoComplete="street-address"
           />
         </div>
 
-        <div>
+        <div className="km-profile-actions">
+          <button
+            type="button"
+            className="km-btn km-btn-soft"
+            disabled={saving || !hasChanges}
+            onClick={handleReset}
+          >
+            Hủy bỏ
+          </button>
           <button type="submit" className="km-btn km-btn-primary" disabled={saving || !hasChanges}>
             {saving ? 'Đang lưu...' : 'Lưu thay đổi'}
           </button>
         </div>
       </form>
 
+      <div className="km-security-banner">
+        <div className="km-security-banner-left">
+          <span className="km-security-banner-icon" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <rect x="3" y="11" width="18" height="11" rx="2" />
+              <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+            </svg>
+          </span>
+          <div>
+            <h2>Bảo mật tài khoản</h2>
+            <p>Đổi mật khẩu đăng nhập KeyMech của bạn.</p>
+          </div>
+        </div>
+        <Link to="/customer/change-password" className="km-btn km-btn-soft">
+          Đổi mật khẩu ngay
+        </Link>
+      </div>
     </>
   );
 }

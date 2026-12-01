@@ -16,7 +16,7 @@ docker compose up -d
 docker compose wait db-setup
 ```
 
-Compose khởi tạo schema và dữ liệu cho DB mới. Với volume đã có dữ liệu, `db-setup` chạy các migration `04`, `05` và `06` trên volume đó. Các migration chạy lại an toàn. Nếu setup báo lỗi, xem `docker compose logs db-setup` trước khi khởi động backend.
+Compose khởi tạo schema và dữ liệu cho DB mới. Với volume đã có dữ liệu, `db-setup` chạy các migration `04`, `05`, `06` và `07` trên volume đó. Các migration chạy lại an toàn. Nếu setup báo lỗi, xem `docker compose logs db-setup` trước khi khởi động backend.
 
 Nạp biến từ `.env` vào terminal sẽ chạy Maven và Java. Nếu chạy backend từ một thư mục khác, đặt `APP_UPLOAD_DIR` thành đường dẫn tuyệt đối đến thư mục lưu ảnh.
 

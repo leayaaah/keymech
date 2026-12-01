@@ -85,7 +85,11 @@ Danh sách đơn của Customer hiện tại, phân trang và sắp xếp theo q
       "status": "NEW",
       "paymentMethod": "BANK_TRANSFER",
       "paymentStatus": "UNPAID",
-      "totalAmount": 4190000
+      "totalAmount": 4190000,
+      "previewItem": {
+        "productName": "Keychron K2 75%",
+        "imageUrl": "/uploads/keychron-k2.webp"
+      }
     }
   ],
   "page": 0,
@@ -94,6 +98,8 @@ Danh sách đơn của Customer hiện tại, phân trang và sắp xếp theo q
   "totalPages": 1
 }
 ```
+
+`previewItem` là dòng sản phẩm đầu tiên theo ID dòng đơn, hoặc `null` nếu đơn không có dòng sản phẩm. `imageUrl` có thể là `null` khi sản phẩm chưa có ảnh.
 
 Lỗi: 400 `VALIDATION_ERROR` nếu phân trang sai; 401/403.
 
@@ -120,6 +126,7 @@ Chi tiết đơn của Customer hiện tại. Thành công: `200 OK`.
       "id": 501,
       "productId": 1,
       "productName": "Keychron K2 75%",
+      "imageUrl": "/uploads/keychron-k2.webp",
       "quantity": 1,
       "unitPrice": 2200000,
       "lineTotal": 2200000
@@ -128,6 +135,7 @@ Chi tiết đơn của Customer hiện tại. Thành công: `200 OK`.
       "id": 502,
       "productId": 2,
       "productName": "Keychron K6 65%",
+      "imageUrl": null,
       "quantity": 1,
       "unitPrice": 1990000,
       "lineTotal": 1990000
@@ -136,7 +144,7 @@ Chi tiết đơn của Customer hiện tại. Thành công: `200 OK`.
 }
 ```
 
-`productName` đọc từ sản phẩm hiện tại, kể cả sản phẩm đã ẩn; tên có thể đổi sau khi Staff sửa sản phẩm. `order_items` chỉ lưu snapshot đơn giá. Nếu sau này cần cố định tên lúc mua, phải đổi schema trong một PR riêng và báo nhóm. ID sai định dạng hoặc nhỏ hơn 1 trả `400 VALIDATION_ERROR`. Đơn của Customer khác trả `403 FORBIDDEN`. ID hợp lệ nhưng đơn không tồn tại trả `404 NOT_FOUND`.
+`productName` và `imageUrl` lấy từ sản phẩm hiện tại, kể cả sản phẩm đã ẩn. Tên và ảnh có thể thay đổi sau khi Staff cập nhật sản phẩm. Ảnh cũng có trong các response chi tiết đơn dùng chung `OrderLineResponse` phía Staff. `order_items` chỉ lưu snapshot đơn giá. Nếu sau này cần cố định tên lúc mua, phải đổi schema trong một PR riêng và báo nhóm. ID sai định dạng hoặc nhỏ hơn 1 trả `400 VALIDATION_ERROR`. Đơn của Customer khác trả `403 FORBIDDEN`. ID hợp lệ nhưng đơn không tồn tại trả `404 NOT_FOUND`.
 
 `paymentRemainingSeconds` là số giây do backend tính, chỉ có giá trị khác `null` cho đơn chuyển khoản mới còn `NEW` và `UNPAID` có thời hạn. Khi về 0, luồng giao diện có thể tải lại chi tiết để lấy trạng thái sau lượt quét kế tiếp. `canCancel` là quyền hủy của chủ đơn tại lúc đọc.
 

@@ -3,12 +3,15 @@ package vn.edu.iuh.keymech.service;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.UUID;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.transaction.annotation.Transactional;
 import vn.edu.iuh.keymech.dto.DashboardResponse;
+import vn.edu.iuh.keymech.dto.RevenueReportResponse.Period;
 import vn.edu.iuh.keymech.model.Category;
 import vn.edu.iuh.keymech.model.CustomRequest;
 import vn.edu.iuh.keymech.model.Order;
@@ -41,6 +44,53 @@ class DashboardServiceTest {
     @Autowired ProductRepository products;
     @Autowired OrderRepository orders;
     @Autowired CustomRequestRepository customRequests;
+
+    @Test
+    @DisplayName("TC-REPORT-DATA-01: doanh thu PAID và tiền dòng đơn theo hai danh mục")
+    void revenueReportUsesOrderDatePaymentStateAndPurchasePrices() {
+        var baseline = dashboardService.getRevenueReport(Period.TODAY).daily().getFirst();
+        var customer = createCustomer();
+        var firstProduct = createProduct(5, 9_000_000);
+        var secondProduct = createProduct(5, 8_000_000);
+
+        var paid = createOrder(customer, BigDecimal.valueOf(700), OrderStatus.SHIPPING, PaymentStatus.PAID);
+        addItem(paid, firstProduct, 2, 200);
+        addItem(paid, secondProduct, 1, 300);
+        var unpaid = createOrder(customer, BigDecimal.valueOf(900), OrderStatus.NEW, PaymentStatus.UNPAID);
+        addItem(unpaid, firstProduct, 1, 900);
+        var cancelled = createOrder(customer, BigDecimal.valueOf(950), OrderStatus.CANCELLED, PaymentStatus.PAID);
+        addItem(cancelled, secondProduct, 1, 950);
+        var outOfPeriod = createOrder(customer, BigDecimal.valueOf(1000), OrderStatus.SHIPPING, PaymentStatus.PAID);
+        outOfPeriod.setOrderDate(LocalDate.now().withDayOfMonth(1).minusDays(1).atTime(23, 59));
+        addItem(outOfPeriod, firstProduct, 1, 1000);
+
+        var today = dashboardService.getRevenueReport(Period.TODAY);
+        assertEquals(today.startDate(), today.endDate());
+        assertEquals(baseline.orderCount() + 3, today.daily().getFirst().orderCount());
+        assertEquals(baseline.revenue().add(BigDecimal.valueOf(700)), today.daily().getFirst().revenue());
+        assertEquals(BigDecimal.valueOf(400), today.categories().stream()
+                .filter(row -> row.categoryId().equals(firstProduct.getCategory().getId()))
+                .findFirst().orElseThrow().revenue());
+        assertEquals(BigDecimal.valueOf(300), today.categories().stream()
+                .filter(row -> row.categoryId().equals(secondProduct.getCategory().getId()))
+                .findFirst().orElseThrow().revenue());
+
+        var month = dashboardService.getRevenueReport(Period.MONTH);
+        assertEquals(month.endDate().withDayOfMonth(1), month.startDate());
+        assertEquals(month.endDate().getDayOfMonth(), month.daily().size());
+        assertEquals(today.daily().getFirst(), month.daily().getLast());
+        assertEquals(today.categories().stream().filter(row -> row.categoryId().equals(firstProduct.getCategory().getId())).findFirst(),
+                month.categories().stream().filter(row -> row.categoryId().equals(firstProduct.getCategory().getId())).findFirst());
+    }
+
+    private void addItem(Order order, Product product, int quantity, long unitPrice) {
+        OrderItem item = new OrderItem();
+        item.setOrder(order);
+        item.setProduct(product);
+        item.setQuantity(quantity);
+        item.setUnitPrice(BigDecimal.valueOf(unitPrice));
+        order.getItems().add(item);
+    }
 
     @Test
     void summaryCountsAndRevenueReflectFixedData() {

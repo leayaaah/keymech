@@ -4,6 +4,7 @@ import { orderApi } from '../../api/orderApi';
 import EmptyState from '../../components/EmptyState';
 import ErrorState from '../../components/ErrorState';
 import Loading from '../../components/Loading';
+import ProductThumbnail from '../../components/ProductThumbnail';
 import ReorderButton from '../../components/ReorderButton';
 import { formatDate } from '../../utils/formatDate';
 import formatVND from '../../utils/formatVND';
@@ -14,7 +15,21 @@ import {
 } from '../../utils/orderLabels';
 import '../../styles/auth.css';
 
-const STATUS_FILTER_LABELS = ['Đang xử lý', 'Đang giao', 'Hoàn thành', 'Đã hủy'];
+const STATUS_FILTERS = [
+  { value: 'ALL', label: 'Tất cả' },
+  { value: 'PROCESSING', label: 'Đang xử lý' },
+  { value: 'SHIPPING', label: 'Đang giao' },
+  { value: 'COMPLETED', label: 'Hoàn thành' },
+  { value: 'CANCELLED', label: 'Đã hủy' },
+];
+
+function matchesFilter(order, filter) {
+  if (filter === 'ALL') return true;
+  if (filter === 'PROCESSING') {
+    return order.status === 'NEW' || order.status === 'CONFIRMED';
+  }
+  return order.status === filter;
+}
 
 function statusBadgeClass(status) {
   if (status === 'COMPLETED') return 'km-badge km-badge--success';
@@ -29,6 +44,7 @@ function statusBadgeClass(status) {
 export default function CustomerOrdersPage() {
   const navigate = useNavigate();
   const [page, setPage] = useState(0);
+  const [statusFilter, setStatusFilter] = useState('ALL');
   const [result, setResult] = useState(null);
   const [error, setError] = useState('');
   const [reload, setReload] = useState(0);
@@ -51,23 +67,50 @@ export default function CustomerOrdersPage() {
   }, [page, reload]);
 
   function goToPage(nextPage) {
+    setStatusFilter('ALL');
     setResult(null);
     setPage(nextPage);
   }
 
+  const orders = result?.content ?? [];
+  const filteredOrders = orders.filter((order) => matchesFilter(order, statusFilter));
+
   return (
     <div className="km-order-list">
-      <h1 className="km-page-title">
-        Đơn hàng của tôi
-      </h1>
-      <div>
-        <div className="km-order-filters" role="group" aria-label="Lọc theo trạng thái đơn hàng" aria-describedby="order-filter-hint">
-          <button type="button" className="km-btn km-btn-soft" aria-pressed="true">Tất cả</button>
-          {STATUS_FILTER_LABELS.map((label) => (
-            <button key={label} type="button" className="km-btn km-btn-ghost" disabled>{label}</button>
-          ))}
+      <header className="km-account-card km-orders-heading">
+        <div>
+          <h1 className="km-page-title">Đơn hàng của tôi</h1>
+          <p className="km-auth-subtitle">Xem lịch sử mua hàng và trạng thái từng đơn.</p>
         </div>
-        <p id="order-filter-hint" className="km-field-hint">Bộ lọc trạng thái đang được phát triển.</p>
+        {result && (
+          <div className="km-orders-count">
+            <strong className="km-tabular">{result.totalElements}</strong>
+            <span>Đơn hàng</span>
+          </div>
+        )}
+      </header>
+      <div>
+        <div className="km-order-filter-pills" role="group" aria-label="Lọc theo trạng thái đơn hàng">
+          {STATUS_FILTERS.map((item) => {
+            const count = orders.filter((order) => matchesFilter(order, item.value)).length;
+            const isActive = statusFilter === item.value;
+            return (
+              <button
+                key={item.value}
+                type="button"
+                className={`km-order-pill-btn ${isActive ? 'active' : ''}`}
+                aria-pressed={isActive}
+                onClick={() => setStatusFilter(item.value)}
+              >
+                {item.label}
+                {orders.length > 0 && <span className="km-order-filter-count">{count}</span>}
+              </button>
+            );
+          })}
+        </div>
+        {result?.totalPages > 1 && statusFilter !== 'ALL' && (
+          <p className="km-field-hint">Đang lọc trên trang hiện tại.</p>
+        )}
       </div>
 
       {error ? (
@@ -81,89 +124,98 @@ export default function CustomerOrdersPage() {
         />
       ) : !result ? (
         <Loading message="Đang tải đơn hàng..." />
-      ) : (result.content ?? []).length === 0 ? (
+      ) : orders.length === 0 ? (
         <EmptyState
           title="Bạn chưa có đơn hàng nào"
           description="Khi bạn đặt mua bàn phím cơ hoặc linh kiện, đơn hàng sẽ hiển thị tại đây."
           actionText="Khám phá sản phẩm"
           onAction={() => navigate('/products')}
         />
+      ) : filteredOrders.length === 0 ? (
+        <EmptyState
+          title="Không có đơn hàng ở trạng thái này"
+          description="Thử chọn trạng thái khác hoặc xem tất cả đơn hàng của bạn."
+          actionText="Xem tất cả đơn hàng"
+          onAction={() => setStatusFilter('ALL')}
+        />
       ) : (
         <>
           <div className="km-order-cards">
-            {result.content.map((order) => (
+            {filteredOrders.map((order) => (
               <article key={order.id} className="km-panel km-order-card">
-                <div className="km-order-card-row">
+                <header className="km-order-card-row km-order-card-heading">
                   <div>
                     <div className="km-order-code">
                       {order.orderCode}
                     </div>
                     <div className="km-field-hint">
-                      Ngày đặt: {formatDate(order.orderDate)} • {paymentMethodLabels[order.paymentMethod] || order.paymentMethod}
+                      Ngày đặt: {formatDate(order.orderDate)}
                     </div>
                   </div>
                   <div className="km-order-badges">
                     <span className={statusBadgeClass(order.status)}>
+                      <span className="km-badge-dot" aria-hidden="true" />
                       {orderStatusLabels[order.status] || order.status}
                     </span>
                     {order.status !== 'CANCELLED' && (
                       <span className={order.paymentStatus === 'PAID' ? 'km-badge km-badge--success' : 'km-badge km-badge--neutral'}>
+                        <span className="km-badge-dot" aria-hidden="true" />
                         {paymentStatusLabels[order.paymentStatus] || order.paymentStatus}
                       </span>
                     )}
                   </div>
+                </header>
+
+                <div className="km-order-card-row km-order-card-body">
+                  <div className="km-order-preview">
+                    <ProductThumbnail src={order.previewItem?.imageUrl} name={order.previewItem?.productName} />
+                    <div>
+                      <strong>{order.previewItem?.productName || 'Sản phẩm trong đơn'}</strong>
+                      <p className="km-field-hint">{paymentMethodLabels[order.paymentMethod] || order.paymentMethod}</p>
+                    </div>
+                  </div>
+                  <div className="km-order-amount">
+                    <span>Tổng thanh toán</span>
+                    <strong className="km-order-total km-tabular">{formatVND(order.totalAmount)}</strong>
+                  </div>
                 </div>
 
-                <div className="km-order-preview">
-                  <div className="km-order-preview-thumb" aria-hidden="true">
-                    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
-                      <rect x="2" y="6" width="20" height="12" rx="2" />
-                      <path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8" strokeLinecap="round" />
-                    </svg>
-                  </div>
-                  <div>
-                    <strong>Sản phẩm trong đơn</strong>
-                    <p className="km-field-hint">Xem tên và số lượng trong chi tiết đơn hàng.</p>
-                  </div>
-                </div>
-
-                <div className="km-order-card-row km-order-card-footer">
-                  <div className="km-order-total">
-                    {formatVND(order.totalAmount)}
-                  </div>
+                <footer className="km-order-card-footer">
                   <div className="km-order-actions">
                     {order.status === 'COMPLETED' && (
                       <ReorderButton orderId={order.id} />
                     )}
-                    <Link to={`/customer/orders/${order.id}`} className="km-btn km-btn-soft">
+                    <Link to={`/customer/orders/${order.id}`} className="km-btn km-btn-primary">
                       Xem chi tiết
                     </Link>
                   </div>
-                </div>
+                </footer>
               </article>
             ))}
           </div>
 
           {result.totalPages > 1 && (
-            <nav className="km-pagination" aria-label="Phân trang đơn hàng">
+            <nav className="km-pagination km-order-pagination" aria-label="Phân trang đơn hàng">
               <button
                 type="button"
-                className="km-page-btn"
+                className="km-btn km-btn-soft km-btn-sm"
+                aria-label="Trang trước"
                 disabled={page === 0}
                 onClick={() => goToPage(page - 1)}
               >
-                ‹
+                Trước
               </button>
               <span style={{ fontSize: 'var(--text-sm)', padding: '0 8px' }}>
                 Trang {page + 1} / {result.totalPages}
               </span>
               <button
                 type="button"
-                className="km-page-btn"
+                className="km-btn km-btn-soft km-btn-sm"
+                aria-label="Trang sau"
                 disabled={page + 1 >= result.totalPages}
                 onClick={() => goToPage(page + 1)}
               >
-                ›
+                Sau
               </button>
             </nav>
           )}

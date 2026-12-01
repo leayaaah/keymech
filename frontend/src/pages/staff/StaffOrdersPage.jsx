@@ -9,6 +9,7 @@ import formatVND from '../../utils/formatVND';
 import { orderStatusLabels, paymentStatusLabels } from '../../utils/orderLabels';
 import '../../styles/auth.css';
 import '../../styles/portal.css';
+import './staffWorkspace.css';
 
 function statusBadgeClass(status) {
   if (status === 'COMPLETED') return 'km-badge km-badge--success';
@@ -25,12 +26,17 @@ export default function StaffOrdersPage() {
   const query = params.toString();
 
   return (
-    <>
-      <div className="km-portal-top">
-        <h1 className="km-portal-title">Quản lý đơn hàng</h1>
-      </div>
+    <div className="km-staff-workspace km-staff-orders">
+      <header className="km-portal-top">
+        <div>
+          <h1 className="km-portal-title">Quản lý đơn hàng</h1>
+          <p className="km-portal-subtitle">
+            Tra cứu đơn hàng, xác nhận thanh toán, điều chỉnh số lượng và cập nhật tiến độ giao hàng.
+          </p>
+        </div>
+      </header>
       <OrdersList key={query} params={params} setParams={setParams} />
-    </>
+    </div>
   );
 }
 
@@ -89,6 +95,16 @@ function OrdersList({ params, setParams }) {
     setParams(next);
   }
 
+  function selectStatus(nextStatus) {
+    if (nextStatus === status) return;
+    setFilterError('');
+    const next = new URLSearchParams(params);
+    next.delete('page');
+    if (nextStatus) next.set('status', nextStatus);
+    else next.delete('status');
+    setParams(next);
+  }
+
   function goToPage(number) {
     const next = new URLSearchParams(params);
     if (number) next.set('page', number);
@@ -98,64 +114,83 @@ function OrdersList({ params, setParams }) {
 
   return (
     <>
-      <form className="km-filter-bar" onSubmit={applyFilters}>
-        <div className="km-field">
-          <label htmlFor="staff-order-kw" className="km-label">
-            Mã đơn, họ tên hoặc email
-          </label>
-          <input
-            id="staff-order-kw"
-            name="keyword"
-            className="km-input"
-            defaultValue={keyword}
-            placeholder="ORD-..."
-          />
-        </div>
-
-        <div className="km-field">
-          <label htmlFor="staff-order-status" className="km-label">
-            Trạng thái
-          </label>
-          <select id="staff-order-status" name="status" className="km-select" defaultValue={status}>
-            <option value="">Tất cả</option>
+      <div className="km-filter-bar km-staff-filters">
+        <div className="km-staff-filter-top">
+          <div className="km-filter-pills" role="group" aria-label="Lọc theo trạng thái đơn hàng">
+            <button
+              type="button"
+              className={`km-pill-btn ${status === '' ? 'active' : ''}`}
+              aria-pressed={status === ''}
+              onClick={() => selectStatus('')}
+            >
+              Tất cả
+            </button>
             {Object.entries(orderStatusLabels).map(([code, label]) => (
-              <option key={code} value={code}>
+              <button
+                key={code}
+                type="button"
+                className={`km-pill-btn ${status === code ? 'active' : ''}`}
+                aria-pressed={status === code}
+                onClick={() => selectStatus(code)}
+              >
                 {label}
-              </option>
+              </button>
             ))}
-          </select>
+          </div>
+          {result && (
+            <span className="km-panel-meta">
+              {result.totalElements} đơn hàng
+            </span>
+          )}
         </div>
 
-        <div className="km-field">
-          <label htmlFor="staff-order-from" className="km-label">
-            Từ ngày
-          </label>
-          <input id="staff-order-from" name="fromDate" type="date" className="km-input" defaultValue={fromDate} />
-        </div>
+        <form onSubmit={applyFilters} className="km-staff-order-filters">
+          <input type="hidden" name="status" value={status} />
 
-        <div className="km-field">
-          <label htmlFor="staff-order-to" className="km-label">
-            Đến ngày
-          </label>
-          <input id="staff-order-to" name="toDate" type="date" className="km-input" defaultValue={toDate} />
-        </div>
+          <div className="km-field km-staff-search-field">
+            <label htmlFor="staff-order-kw" className="km-label">
+              Mã đơn, họ tên hoặc email
+            </label>
+            <input
+              id="staff-order-kw"
+              name="keyword"
+              className="km-input"
+              defaultValue={keyword}
+              placeholder="Nhập mã đơn, họ tên hoặc email..."
+            />
+          </div>
 
-        <div style={{ display: 'flex', gap: '8px' }}>
-          <button type="submit" className="km-btn km-btn-primary">
-            Tìm đơn
-          </button>
-          <button
-            type="reset"
-            className="km-btn km-btn-soft"
-            onClick={() => {
-              setFilterError('');
-              setParams({});
-            }}
-          >
-            Xóa lọc
-          </button>
-        </div>
-      </form>
+          <div className="km-field">
+            <label htmlFor="staff-order-from" className="km-label">
+              Từ ngày
+            </label>
+            <input id="staff-order-from" name="fromDate" type="date" className="km-input" defaultValue={fromDate} />
+          </div>
+
+          <div className="km-field">
+            <label htmlFor="staff-order-to" className="km-label">
+              Đến ngày
+            </label>
+            <input id="staff-order-to" name="toDate" type="date" className="km-input" defaultValue={toDate} />
+          </div>
+
+          <div className="km-staff-actions">
+            <button type="submit" className="km-btn km-btn-primary">
+              Tìm đơn
+            </button>
+            <button
+              type="reset"
+              className="km-btn km-btn-soft"
+              onClick={() => {
+                setFilterError('');
+                setParams({});
+              }}
+            >
+              Xóa lọc
+            </button>
+          </div>
+        </form>
+      </div>
 
       {filterError && (
         <div role="alert" className="km-alert-error">
@@ -178,7 +213,7 @@ function OrdersList({ params, setParams }) {
         <EmptyState title="Không tìm thấy đơn hàng nào" />
       ) : (
         <>
-          <div className="km-table-wrap">
+          <div className="km-table-wrap km-staff-order-list">
             <table className="km-table" role="table">
               <thead role="rowgroup">
                 <tr role="row">
@@ -209,11 +244,13 @@ function OrdersList({ params, setParams }) {
                     <td role="cell" data-label="Ngày đặt">{formatDateTime(order.orderDate)}</td>
                     <td role="cell" data-label="Trạng thái">
                       <span className={statusBadgeClass(order.status)}>
+                        <span className="km-badge-dot" aria-hidden="true" />
                         {orderStatusLabels[order.status] || order.status}
                       </span>
                     </td>
                     <td role="cell" data-label="Thanh toán">
                       <span className={order.paymentStatus === 'PAID' ? 'km-badge km-badge--success' : 'km-badge km-badge--neutral'}>
+                        <span className="km-badge-dot" aria-hidden="true" />
                         {paymentStatusLabels[order.paymentStatus] || order.paymentStatus}
                       </span>
                     </td>
@@ -225,7 +262,7 @@ function OrdersList({ params, setParams }) {
                         to={{ pathname: `/staff/orders/${order.id}`, search: params.toString() }}
                         className="km-btn km-btn-soft km-btn-sm"
                       >
-                        Chi tiết
+                        Xem chi tiết
                       </Link>
                     </td>
                   </tr>
@@ -239,22 +276,22 @@ function OrdersList({ params, setParams }) {
               <nav className="km-pagination" aria-label="Phân trang đơn hàng">
                 <button
                   type="button"
-                  className="km-page-btn"
+                  className="km-btn km-btn-soft km-btn-sm"
                   disabled={result.page === 0}
                   onClick={() => goToPage(result.page - 1)}
                 >
-                  ‹
+                  Trang trước
                 </button>
                 <span style={{ padding: '0 8px', fontSize: 'var(--text-sm)' }}>
                   Trang {result.page + 1} / {result.totalPages || 1}
                 </span>
                 <button
                   type="button"
-                  className="km-page-btn"
+                  className="km-btn km-btn-soft km-btn-sm"
                   disabled={result.page + 1 >= result.totalPages}
                   onClick={() => goToPage(result.page + 1)}
                 >
-                  ›
+                  Trang sau
                 </button>
               </nav>
             </div>

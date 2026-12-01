@@ -4,6 +4,35 @@ import { useAuth } from '../../hooks/useAuth';
 import { toast } from '../../utils/toast';
 import '../../styles/auth.css';
 
+const AUTH_REJECTED_REDIRECTS = new Set([
+  '/login',
+  '/register',
+  '/forgot-password',
+  '/reset-password',
+  '/forbidden',
+]);
+
+function canRoleAccessPath(role, pathname) {
+  if (!pathname || typeof pathname !== 'string') return false;
+  if (AUTH_REJECTED_REDIRECTS.has(pathname)) return false;
+
+  if (role === 'ADMIN') {
+    return pathname === '/admin' || pathname.startsWith('/admin/');
+  }
+  if (role === 'STAFF') {
+    return pathname === '/staff' || pathname.startsWith('/staff/');
+  }
+  if (role === 'CUSTOMER') {
+    const isPortalPath =
+      pathname === '/admin' ||
+      pathname.startsWith('/admin/') ||
+      pathname === '/staff' ||
+      pathname.startsWith('/staff/');
+    return !isPortalPath;
+  }
+  return false;
+}
+
 /**
  * Trang Đăng nhập hệ thống KeyMech (Figma frame 3:198).
  * Kết nối API POST /api/auth/login.
@@ -67,7 +96,9 @@ export function LoginPage() {
     setSubmitting(true);
     try {
       const loggedUser = await login(email.trim(), password);
-      window.dispatchEvent(new CustomEvent('keymech:cart-updated'));
+      if (loggedUser?.role === 'CUSTOMER') {
+        window.dispatchEvent(new CustomEvent('keymech:cart-updated'));
+      }
       toast.success('Đăng nhập thành công!');
 
       const redirect = new URLSearchParams(location.search).get('redirect');
@@ -77,8 +108,9 @@ export function LoginPage() {
       const from =
         location.state?.from ||
         (loggedUser.role === 'CUSTOMER' && isOrderPath ? redirect : null);
+      const fromPathname = typeof from === 'string' ? from : from?.pathname || '';
 
-      if (from && from !== '/login' && from.pathname !== '/login') {
+      if (from && canRoleAccessPath(loggedUser.role, fromPathname)) {
         navigate(from, { replace: true });
       } else if (loggedUser.role === 'ADMIN') {
         navigate('/admin', { replace: true });

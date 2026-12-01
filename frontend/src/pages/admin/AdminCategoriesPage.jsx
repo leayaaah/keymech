@@ -20,11 +20,16 @@ function toSlug(str) {
     .replace(/(^-|-$)/g, '');
 }
 
+const STATUS_FILTERS = [
+  { value: 'ALL', label: 'Tất cả' },
+  { value: 'ACTIVE', label: 'Đang hiện' },
+  { value: 'HIDDEN', label: 'Đã ẩn' },
+];
+
 /**
- * Trang Quản lý danh mục Admin (Figma frames 3:3828, 3:3829, 3:3830).
+ * Trang Quản lý danh mục Admin (căn chỉnh theo Stitch).
  * - Tên và slug không trùng.
  * - Không thể ẩn danh mục khi còn sản phẩm ACTIVE (409 CATEGORY_NOT_EMPTY -> Modal "Không thể ẩn danh mục").
- * - Ngoài phạm vi kế hoạch mục 6: chưa có endpoint PUT /api/admin/categories/{id} để sửa danh mục.
  */
 export function AdminCategoriesPage() {
   const [categories, setCategories] = useState([]);
@@ -32,6 +37,8 @@ export function AdminCategoriesPage() {
   const [error, setError] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
 
+  const [searchTerm, setSearchTerm] = useState('');
+  const [statusFilter, setStatusFilter] = useState('ALL');
   const [editor, setEditor] = useState(null); // null | { name, slug }
   const [saving, setSaving] = useState(false);
   const [blockedModal, setBlockedModal] = useState(null); // string message on 409
@@ -58,6 +65,19 @@ export function AdminCategoriesPage() {
       active = false;
     };
   }, [reloadKey]);
+
+  const activeCount = categories.filter((c) => c.status === 'ACTIVE').length;
+  const hiddenCount = categories.length - activeCount;
+
+  const filteredCategories = categories.filter((cat) => {
+    const matchesStatus = statusFilter === 'ALL' || cat.status === statusFilter;
+    const q = searchTerm.trim().toLowerCase();
+    const matchesQuery =
+      !q ||
+      (cat.name || '').toLowerCase().includes(q) ||
+      (cat.slug || '').toLowerCase().includes(q);
+    return matchesStatus && matchesQuery;
+  });
 
   const handleCreate = async (e) => {
     e.preventDefault();
@@ -114,9 +134,9 @@ export function AdminCategoriesPage() {
     <>
       <div className="km-portal-top">
         <div>
-          <h1 className="km-portal-title">Quản lý danh mục</h1>
-          <p className="km-auth-subtitle">
-            Thêm mới và ẩn/hiện danh mục sản phẩm (không xóa vật lý).
+          <h1 className="km-portal-title">Quản lý danh mục sản phẩm</h1>
+          <p className="km-portal-subtitle">
+            Thêm mới và kiểm soát trạng thái hiển thị danh mục trên cửa hàng (không xóa vật lý).
           </p>
         </div>
         <button
@@ -124,9 +144,82 @@ export function AdminCategoriesPage() {
           className="km-btn km-btn-primary"
           onClick={() => setEditor({ name: '', slug: '' })}
         >
-          + Thêm danh mục
+          + Thêm danh mục mới
         </button>
       </div>
+
+      {!loading && !error && categories.length > 0 && (
+        <>
+          <div className="km-stat-grid">
+            <article className="km-stat-card">
+              <div className="km-stat-head">
+                <span className="km-stat-label">Tổng danh mục</span>
+                <span className="km-stat-icon km-stat-icon--primary" aria-hidden="true">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                    <path d="M4 6h16M4 12h16M4 18h10" strokeLinecap="round" />
+                  </svg>
+                </span>
+              </div>
+              <strong className="km-stat-value">{categories.length}</strong>
+              <span className="km-stat-sub">Nhóm sản phẩm đang lưu trữ</span>
+            </article>
+
+            <article className="km-stat-card">
+              <div className="km-stat-head">
+                <span className="km-stat-label">Đang hiển thị</span>
+                <span className="km-stat-icon km-stat-icon--success" aria-hidden="true">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                    <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z" />
+                    <circle cx="12" cy="12" r="3" />
+                  </svg>
+                </span>
+              </div>
+              <strong className="km-stat-value">{activeCount}</strong>
+              <span className="km-stat-sub">Khả dụng cho cửa hàng &amp; Staff thêm sản phẩm</span>
+            </article>
+
+            <article className="km-stat-card">
+              <div className="km-stat-head">
+                <span className="km-stat-label">Đã ẩn</span>
+                <span className="km-stat-icon km-stat-icon--neutral" aria-hidden="true">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                    <path d="M9.88 9.88a3 3 0 1 0 4.24 4.24" />
+                    <path d="M2 2l20 20" strokeLinecap="round" />
+                  </svg>
+                </span>
+              </div>
+              <strong className="km-stat-value">{hiddenCount}</strong>
+              <span className="km-stat-sub">Ẩn khỏi bộ lọc cửa hàng công khai</span>
+            </article>
+          </div>
+
+          <div className="km-filter-bar" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
+            <div className="km-filter-pills" role="group" aria-label="Lọc trạng thái danh mục">
+              {STATUS_FILTERS.map((item) => (
+                <button
+                  key={item.value}
+                  type="button"
+                  className={`km-pill-btn ${statusFilter === item.value ? 'active' : ''}`}
+                  onClick={() => setStatusFilter(item.value)}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+
+            <div style={{ flex: '1 1 220px', maxWidth: '340px', width: '100%', minWidth: 0 }}>
+              <input
+                type="search"
+                aria-label="Tìm nhanh theo tên hoặc slug"
+                className="km-input"
+                placeholder="Tìm theo tên hoặc slug..."
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+              />
+            </div>
+          </div>
+        </>
+      )}
 
       {loading ? (
         <Loading message="Đang tải danh mục..." />
@@ -140,41 +233,42 @@ export function AdminCategoriesPage() {
             setReloadKey((k) => k + 1);
           }}
         />
-      ) : categories.length === 0 ? (
-        <EmptyState title="Chưa có danh mục nào" />
+      ) : filteredCategories.length === 0 ? (
+        <EmptyState title={categories.length === 0 ? 'Chưa có danh mục nào' : 'Không có danh mục phù hợp'} />
       ) : (
         <div className="km-table-wrap">
           <table className="km-table" role="table">
             <thead role="rowgroup">
               <tr role="row">
                 <th scope="col" role="columnheader">Tên danh mục</th>
-                <th scope="col" role="columnheader">Slug</th>
+                <th scope="col" role="columnheader">Slug đường dẫn</th>
                 <th scope="col" role="columnheader">Trạng thái</th>
                 <th scope="col" role="columnheader">Thao tác</th>
               </tr>
             </thead>
             <tbody role="rowgroup">
-              {categories.map((cat) => (
+              {filteredCategories.map((cat) => (
                 <tr role="row" key={cat.id}>
                   <td role="cell" data-label="Tên danh mục">
                     <strong>{cat.name}</strong>
                   </td>
-                  <td role="cell" data-label="Slug">
-                    <code>{cat.slug}</code>
+                  <td role="cell" data-label="Slug đường dẫn">
+                    <span className="km-slug-chip">{cat.slug}</span>
                   </td>
                   <td role="cell" data-label="Trạng thái">
                     <span className={cat.status === 'ACTIVE' ? 'km-badge km-badge--success' : 'km-badge km-badge--neutral'}>
+                      <span className="km-badge-dot" aria-hidden="true" />
                       {cat.status === 'ACTIVE' ? 'Đang hiện' : 'Đã ẩn'}
                     </span>
                   </td>
                   <td role="cell" data-label="Thao tác">
                     <button
                       type="button"
-                      className={`km-btn km-btn-sm ${cat.status === 'ACTIVE' ? 'km-btn-danger' : 'km-btn-primary'}`}
+                      className={`km-btn km-btn-sm ${cat.status === 'ACTIVE' ? 'km-btn-danger-soft' : 'km-btn-primary'}`}
                       disabled={saving}
                       onClick={() => handleToggle(cat)}
                     >
-                      {cat.status === 'ACTIVE' ? 'Ẩn' : 'Hiện'}
+                      {cat.status === 'ACTIVE' ? 'Ẩn danh mục' : 'Hiện danh mục'}
                     </button>
                   </td>
                 </tr>
@@ -184,7 +278,7 @@ export function AdminCategoriesPage() {
         </div>
       )}
 
-      {/* Modal Thêm danh mục mới (Figma 3:3829) */}
+      {/* Modal Thêm danh mục mới */}
       {editor && (
         <div className="km-modal-backdrop" role="dialog" aria-modal="true">
           <form className="km-modal" onSubmit={handleCreate}>
@@ -235,11 +329,19 @@ export function AdminCategoriesPage() {
         </div>
       )}
 
-      {/* Modal 409 Không thể ẩn danh mục (Figma 3:3830) */}
+      {/* Modal 409 Không thể ẩn danh mục */}
       {blockedModal && (
         <div className="km-modal-backdrop" role="alertdialog" aria-modal="true">
           <div className="km-modal">
-            <h2>Không thể ẩn danh mục</h2>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-3)' }}>
+              <span className="km-modal-alert-icon" aria-hidden="true">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                  <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z" />
+                  <path d="M12 9v4M12 17h.01" strokeLinecap="round" />
+                </svg>
+              </span>
+              <h2 style={{ margin: 0 }}>Không thể ẩn danh mục</h2>
+            </div>
             <p className="km-auth-subtitle">{blockedModal}</p>
             <div className="km-modal-actions">
               <button type="button" className="km-btn km-btn-primary" onClick={() => setBlockedModal(null)}>
