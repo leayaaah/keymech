@@ -233,7 +233,7 @@ function OrderDetail({ id, success }) {
             {orderStatusLabels[order.status] || order.status}
           </span>
         </div>
-        <StatusStepper type="order" status={order.status} linkedDelivery={order.customRequestId != null} />
+        <StatusStepper type="order" status={order.status} linkedDelivery={order.customRequestId != null} connected />
       </header>
 
       {order.status === 'CANCELLED' && (

@@ -144,7 +144,7 @@ export function StaffCustomRequestDetailPage() {
         </span>
       </div>
 
-      <StatusStepper type="custom" status={req.status} linkedDelivery={Boolean(req.linkedOrder)} />
+      <StatusStepper type="custom" status={req.status} linkedDelivery={Boolean(req.linkedOrder)} connected />
 
       {req.linkedOrder && (
         <section className="km-panel km-staff-section">

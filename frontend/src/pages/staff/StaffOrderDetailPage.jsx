@@ -164,7 +164,7 @@ function OrderDetail({ id }) {
         </div>
       </header>
 
-      <StatusStepper type="order" status={order.status} linkedDelivery={isCustom} />
+      <StatusStepper type="order" status={order.status} linkedDelivery={isCustom} connected />
 
       {(next || canPay || canEditItems || isCustom) && (
         <section className="km-panel km-staff-section" aria-label="Thao tác đơn hàng">
