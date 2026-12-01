@@ -27,6 +27,7 @@ import vn.edu.iuh.keymech.dto.ChatProductResponse;
 import vn.edu.iuh.keymech.model.Category;
 import vn.edu.iuh.keymech.model.Product;
 import vn.edu.iuh.keymech.repository.ChatProductRepository;
+import vn.edu.iuh.keymech.service.RecommendationService;
 
 class RuleBasedChatbotServiceTest {
 
@@ -74,7 +75,7 @@ class RuleBasedChatbotServiceTest {
             .thenReturn(List.of(ranked));
 
         var executor = mock(ExecutorService.class);
-        var ai = new AiChatbotService(chatbot, products, catalog, null, null, null, executor, 8);
+        var ai = new AiChatbotService(chatbot, products, catalog, null, null, null, executor, 8, mock(RecommendationService.class));
         var response = chatbot.reply(question);
 
         assertEquals("recommend", response.intent());
@@ -125,7 +126,7 @@ class RuleBasedChatbotServiceTest {
         when(products.recommend(eq(null), eq(null), eq(null), eq(null), eq("ban-phim-co"), any(Pageable.class)))
             .thenReturn(new PageImpl<>(List.of(product)));
         var executor = mock(ExecutorService.class);
-        var ai = new AiChatbotService(chatbot, products, catalog, null, null, null, executor, 8);
+        var ai = new AiChatbotService(chatbot, products, catalog, null, null, null, executor, 8, mock(RecommendationService.class));
 
         var response = chatbot.reply("bàn phím cơ");
 
@@ -165,7 +166,7 @@ class RuleBasedChatbotServiceTest {
     })
     void reply_componentFaq_matchesInBothModes(String question, String expected) {
         var executor = mock(ExecutorService.class);
-        var ai = new AiChatbotService(chatbot, products, catalog, null, null, null, executor, 8);
+        var ai = new AiChatbotService(chatbot, products, catalog, null, null, null, executor, 8, mock(RecommendationService.class));
 
         var ruleResponse = chatbot.reply(question);
         assertTrue(ruleResponse.answer().contains(expected), ruleResponse.answer());
@@ -244,7 +245,7 @@ class RuleBasedChatbotServiceTest {
     })
     void reply_switchNoise_ranksInStockProductsInBothModes(String question, String expectedIds) {
         var executor = mock(ExecutorService.class);
-        var ai = new AiChatbotService(chatbot, products, catalog, null, null, null, executor, 8);
+        var ai = new AiChatbotService(chatbot, products, catalog, null, null, null, executor, 8, mock(RecommendationService.class));
         when(products.recommend(eq(null), eq(null), eq(null), eq("switch"), eq("switch"), any(Pageable.class)))
             .thenReturn(new PageImpl<>(List.of(
                 part(1, "switch", "Clicky", 30_000, 7, null, "Clicky", "{}"),
@@ -280,7 +281,7 @@ class RuleBasedChatbotServiceTest {
     @DisplayName("Tư vấn Custom 75% dưới 2 triệu từ danh mục đang bán")
     void reply_quietCustomBuild_suggestsComponentsInBothModes(String stabilizerCategory) {
         var executor = mock(ExecutorService.class);
-        var ai = new AiChatbotService(chatbot, products, catalog, null, null, null, executor, 8);
+        var ai = new AiChatbotService(chatbot, products, catalog, null, null, null, executor, 8, mock(RecommendationService.class));
         String question = "mình muốn custom phím cơ dưới 2tr layout 75% gõ êm chút";
         String board = """
             {"keys":84,"includes":"Case, PCB, Plate","platform":"Test75","switchFamily":"MX",
