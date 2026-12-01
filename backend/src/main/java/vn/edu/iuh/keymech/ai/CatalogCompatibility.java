@@ -132,7 +132,8 @@ final class CatalogCompatibility {
             return switch (category()) {
                 case "switch" -> Kind.SWITCH;
                 case "keycap" -> Kind.KEYCAP;
-                case "dung-cu-phu-kien" -> "stabilizer".equalsIgnoreCase(field("componentType")) ? Kind.STABILIZER : null;
+                case "stabilizer", "dung-cu-phu-kien" ->
+                    "stabilizer".equalsIgnoreCase(field("componentType")) ? Kind.STABILIZER : null;
                 default -> null;
             };
         }

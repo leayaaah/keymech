@@ -48,7 +48,7 @@ public class RuleBasedChatbotService implements ChatbotService {
             + "|khac\\s+(?:nhau|voi|cho nao|diem nao|the nao|nhu the nao|gi|sao)"
             + "|khac\\s+(?:switch\\s+)?(?:" + SWITCH_TYPE.pattern() + "|" + OPTICAL.pattern() + "))\\b");
     private static final Pattern SHOPPING = Pattern.compile(
-        "\\b(?:mua|tim (?:ban phim|phim|switch|keycap)|goi y|gia bao nhieu|bao nhieu tien|ngan sach|duoi)\\b");
+        "\\b(?:mua|tim (?:ban phim|phim|switch|keycap|pcb|stabilizers?)|goi y|gia bao nhieu|bao nhieu tien|ngan sach|duoi)\\b");
     private static final Pattern CUSTOM_BUILD = Pattern.compile(
         "\\b(?:custom|lap rap|tu lap|tu build|build (?:phim|ban phim)|(?:phim|ban phim) theo yeu cau)\\b");
     private static final Pattern SWITCH_NAME = Pattern.compile("\\b" + ChatContext.SWITCH_NAME + "\\b");
@@ -57,9 +57,9 @@ public class RuleBasedChatbotService implements ChatbotService {
         "\\b(?:ngan sach|co khong|duoc khong|co duoc khong|thi sao|switch(?:es)?|layout|"
             + "doi sang|doi thanh|muon|chon|chi|toi da|tam|khoang|duoi|toi|tu|con|co|khong|duoc|nhe|chut|a|voi|minh|la)\\b");
     private static final Pattern ACCESSORY = Pattern.compile(
-        "\\b(?:phu kien|ke tay|cap(?: sac| usb(?:[ -]c)?)|dung cu|puller|co rut|lube|stabilizer|pcb)\\b");
+        "\\b(?:phu kien|ke tay|cap(?: sac| usb(?:[ -]c)?)|dung cu|puller|co rut|lube|stabilizers?|pcb)\\b");
     private static final Pattern ACCESSORY_REQUEST = Pattern.compile(
-        "(?:^|\\b(?:mua|tim|goi y|tu van)\\s+)" + ACCESSORY.pattern());
+        "(?:^|\\b(?:mua|tim|goi y|tu van)\\s+)(" + ACCESSORY.pattern() + ")");
     private static final Pattern KEYBOARD = Pattern.compile("\\b(?:ban phim|phim|keyboard)\\b");
     private static final Pattern KIT = Pattern.compile("\\bkit\\b");
     private static final Pattern POPULAR = Pattern.compile("\\b(?:pho\\s+bien|ban\\s+chay|hot\\s+nhat|noi\\s+bat)\\b");
@@ -258,8 +258,10 @@ public class RuleBasedChatbotService implements ChatbotService {
     }
 
     static String catalogCategory(String text, String layout) {
-        if (ACCESSORY_REQUEST.matcher(text).find()
-                || (ACCESSORY.matcher(text).find() && !KEYBOARD.matcher(text).find())) return "dung-cu-phu-kien";
+        var request = ACCESSORY_REQUEST.matcher(text);
+        if (request.find()) return accessoryCategory(request.group(1));
+        var accessory = ACCESSORY.matcher(text);
+        if (accessory.find() && !KEYBOARD.matcher(text).find()) return accessoryCategory(accessory.group());
         if (KIT.matcher(text).find()) return "kit-ban-phim";
         if (KEYBOARD.matcher(text).find()) return "ban-phim-co";
         if (SWITCH.matcher(text).find()) return "switch";
@@ -267,7 +269,16 @@ public class RuleBasedChatbotService implements ChatbotService {
         return layout == null ? null : "ban-phim-co";
     }
 
+    private static String accessoryCategory(String accessory) {
+        return switch (accessory) {
+            case "pcb" -> "pcb";
+            case "stabilizer", "stabilizers" -> "stabilizer";
+            default -> "dung-cu-phu-kien";
+        };
+    }
+
     static String catalogTerm(String text, String category) {
+        if ("pcb".equals(category) || "stabilizer".equals(category)) return null;
         if ("dung-cu-phu-kien".equals(category)) {
             var match = ACCESSORY.matcher(text);
             if (match.find() && !List.of("phu kien", "dung cu").contains(match.group())) return match.group();

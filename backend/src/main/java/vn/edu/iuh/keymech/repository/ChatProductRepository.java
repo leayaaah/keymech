@@ -22,7 +22,10 @@ public interface ChatProductRepository extends Repository<Product, Long> {
     String CATALOG_FILTER = " AND p.stockQuantity > 0" + LAYOUT_FILTER
         + " AND (:minPrice IS NULL OR p.price >= :minPrice)"
         + " AND (:maxPrice IS NULL OR p.price <= :maxPrice)"
-        + " AND ((:category IS NULL AND c.slug <> 'dung-cu-phu-kien') OR c.slug = :category)";
+        + " AND ((:category IS NULL AND c.slug NOT IN ('dung-cu-phu-kien', 'pcb', 'stabilizer'))"
+        + " OR c.slug = :category"
+        + " OR (:category IN ('pcb', 'stabilizer') AND c.slug = 'dung-cu-phu-kien'"
+        + " AND lower(cast(function('json_value', p.specs, '$.componentType') as String)) = :category))";
 
     @Query(PUBLIC_PRODUCTS)
     List<Product> findPublicProducts();
@@ -46,8 +49,9 @@ public interface ChatProductRepository extends Repository<Product, Long> {
                                        @Param("maxPrice") BigDecimal maxPrice, @Param("category") String category);
 
     @Query(PUBLIC_PRODUCTS + " AND p.stockQuantity > 0 AND (c.slug = 'switch'"
-        + " OR (c.slug IN ('keycap', 'dung-cu-phu-kien') AND p.layout IS NULL)"
-        + " OR (c.slug IN ('keycap', 'dung-cu-phu-kien', 'kit-ban-phim', 'ban-phim-co')" + LAYOUT_FILTER + "))")
+        + " OR (c.slug IN ('keycap', 'stabilizer', 'dung-cu-phu-kien') AND p.layout IS NULL)"
+        + " OR (c.slug IN ('keycap', 'pcb', 'stabilizer', 'dung-cu-phu-kien', 'kit-ban-phim', 'ban-phim-co')"
+        + LAYOUT_FILTER + "))")
     List<Product> findCustomCandidates(@Param("layout") String layout);
 
     @Query("SELECT p FROM Product p JOIN p.category c " + PUBLIC_STATUS + CATALOG_FILTER
