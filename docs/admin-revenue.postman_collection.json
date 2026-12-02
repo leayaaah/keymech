@@ -17,6 +17,21 @@
       "value": ""
     }
   ],
+  "event": [{
+    "listen": "prerequest",
+    "script": {
+      "type": "text/javascript",
+      "exec": [
+        "if (!['GET', 'HEAD', 'OPTIONS'].includes(pm.request.method)) {",
+        "  pm.sendRequest(pm.variables.replaceIn('{{baseUrl}}/api/auth/csrf'), (error, response) => {",
+        "    if (error || response.code !== 200) throw new Error('Không lấy được token CSRF');",
+        "    const csrf = response.json();",
+        "    pm.request.headers.upsert({key: csrf.headerName, value: csrf.token});",
+        "  });",
+        "}"
+      ]
+    }
+  }],
   "item": [
     {
       "name": "Guest cannot read revenue report",

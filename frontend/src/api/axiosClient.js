@@ -11,9 +11,24 @@ const axiosClient = axios.create({
   },
 });
 
+const readOnlyMethods = new Set(['get', 'head', 'options']);
+let pendingCsrf;
+
+function loadCsrfToken() {
+  // Gộp các yêu cầu lấy token đồng thời, kể cả khi chưa có cookie phiên.
+  pendingCsrf ??= axiosClient.get('/auth/csrf').finally(() => {
+    pendingCsrf = undefined;
+  });
+  return pendingCsrf;
+}
+
 // Request interceptor
 axiosClient.interceptors.request.use(
-  (config) => {
+  async (config) => {
+    if (!readOnlyMethods.has(config.method)) {
+      const { headerName, token } = await loadCsrfToken();
+      config.headers.set(headerName, token);
+    }
     if (config.data instanceof FormData) {
       if (config.headers && typeof config.headers.delete === 'function') {
         config.headers.delete('Content-Type');

@@ -54,6 +54,8 @@ mvn -f backend/pom.xml spring-boot:run
 
 Mở terminal khác, vào `frontend/` rồi chạy `npm ci` và `npm run dev`. Trên PowerShell có thể dùng `npm.cmd`. Vite ở cổng 5173 và chuyển tiếp `/api` cùng `/uploads` về backend.
 
+Client gọi trực tiếp API cần giữ cookie phiên `JSESSIONID` và gọi `GET /api/auth/csrf` để lấy `headerName` và `token`. Gửi token qua header được trả về (`X-CSRF-TOKEN`) trong mọi request thay đổi dữ liệu, kể cả đăng nhập và thao tác giỏ của Guest. Lấy token mới sau đăng nhập, đăng xuất hoặc khi hết phiên. Frontend và các collection Postman trong `docs/` tự lấy token.
+
 ## Đóng gói và chạy JAR
 
 Chạy hai lệnh sau từ thư mục gốc trong terminal đã nạp biến môi trường. MariaDB phải sẵn sàng để Maven chạy các test tích hợp.
