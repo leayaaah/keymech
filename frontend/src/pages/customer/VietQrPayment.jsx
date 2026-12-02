@@ -88,43 +88,41 @@ export default function VietQrPayment({ order, onOrderUpdate }) {
   }
 
   return (
-    <section className="km-panel km-vietqr">
+    <section className="km-account-card km-vietqr">
       <div className="km-vietqr-details">
         <h2>VietQR thử nghiệm</h2>
-        <dl>
-          <dt>Số tiền</dt><dd>{formatVND(totalAmount)}</dd>
-          <dt>Nội dung chuyển khoản</dt><dd>{orderCode}</dd>
+        <dl className="km-order-facts km-vietqr-facts">
+          <div><dt>Số tiền</dt><dd className="km-tabular km-vietqr-amount">{formatVND(totalAmount)}</dd></div>
+          <div><dt>Nội dung chuyển khoản</dt><dd className="km-tabular">{orderCode}</dd></div>
         </dl>
-        <p className="km-field-hint">Mã dùng để trình diễn. Vui lòng không chuyển tiền thật.</p>
+        <p className="km-alert-info">Mã dùng để trình diễn. Vui lòng không chuyển tiền thật.</p>
         {remaining !== null && !expired && (
-          <p className="km-field-hint">
+          <p className="km-vietqr-countdown">
             Thời gian còn lại <time className="km-tabular" dateTime={`PT${remaining}S`}>{formatRemaining(remaining)}</time>
           </p>
         )}
+        {expired ? (
+          <p className="km-field-hint" role="status">Đã hết thời hạn thanh toán. Đang cập nhật trạng thái đơn…</p>
+        ) : !payload && (
+          <p className="km-field-hint" role="status">{recipientError || 'Đang tải thông tin VietQR…'}</p>
+        )}
         {demoEnabled && !expired && (
-          <button
-            type="button"
-            className="km-btn km-btn-primary km-vietqr-simulate"
-            disabled={submitting}
-            onClick={simulate}
-          >
+          <button type="button" className="km-btn km-btn-primary" disabled={submitting} onClick={simulate}>
             {submitting ? 'Đang mô phỏng…' : 'Mô phỏng chuyển khoản'}
           </button>
         )}
         {error && <p role="alert" className="km-alert-error">{error}</p>}
       </div>
-      {expired ? (
-        <p className="km-field-hint" role="status">Đã hết thời hạn thanh toán. Đang cập nhật trạng thái đơn…</p>
-      ) : payload ? (
-        <QRCodeCanvas
-          value={payload}
-          size={180}
-          marginSize={4}
-          role="img"
-          aria-label={`Mã VietQR thử nghiệm cho đơn ${orderCode}`}
-        />
-      ) : (
-        <p className="km-field-hint" role="status">{recipientError || 'Đang tải thông tin VietQR…'}</p>
+      {payload && (
+        <div className="km-vietqr-code">
+          <QRCodeCanvas
+            value={payload}
+            size={180}
+            marginSize={4}
+            role="img"
+            aria-label={`Mã VietQR thử nghiệm cho đơn ${orderCode}`}
+          />
+        </div>
       )}
     </section>
   );
