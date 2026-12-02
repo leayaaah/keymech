@@ -2,9 +2,11 @@ package vn.edu.iuh.keymech.controller;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
+import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.web.bind.annotation.*;
 import vn.edu.iuh.keymech.dto.*;
 import vn.edu.iuh.keymech.service.AuthService;
@@ -17,6 +19,12 @@ public class AuthController {
 
     public AuthController(AuthService authService) {
         this.authService = authService;
+    }
+
+    @GetMapping("/csrf")
+    public ResponseEntity<CsrfResponse> csrf(CsrfToken token) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+            .body(new CsrfResponse(token.getHeaderName(), token.getToken()));
     }
 
     @PostMapping("/login")
@@ -67,4 +75,6 @@ public class AuthController {
     }
 
     public record MessageResponse(String message) {}
+
+    public record CsrfResponse(String headerName, String token) {}
 }

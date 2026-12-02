@@ -200,6 +200,7 @@ export function ProductListPage() {
             type="text"
             className="km-search-input"
             aria-label="Tìm tên sản phẩm"
+            maxLength={100}
             placeholder="Tìm tên sản phẩm..."
             value={keyword}
             onChange={(e) => updateDraft('keyword', e.target.value)}

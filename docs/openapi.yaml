@@ -6,7 +6,8 @@ info:
     API HTTP của KeyMech, cửa hàng bàn phím cơ. Tài liệu bám theo controller, DTO và cấu hình phân quyền của backend.
 
     - Gửi JSON UTF-8 trừ thao tác tạo và sửa sản phẩm dùng multipart/form-data.
-    - Đăng nhập trước bằng POST /api/auth/login, sau đó gửi lại cookie JSESSIONID. Giỏ Guest, lịch sử chat và mã đặt lại mật khẩu cũng gắn với phiên. Giữ phiên khi chạy các yêu cầu liên tiếp.
+    - Gọi GET /api/auth/csrf để lấy token, rồi gửi token qua header X-CSRF-TOKEN cùng cookie JSESSIONID cho POST, PUT, PATCH và DELETE, kể cả khi chưa đăng nhập. Lấy token mới sau khi đăng nhập, đăng xuất hoặc hết phiên. Thiếu token hoặc token sai phiên trả 403 CSRF_INVALID.
+    - Đăng nhập bằng POST /api/auth/login. Giữ cookie JSESSIONID giữa các request vì giỏ Guest, lịch sử chat và mã đặt lại mật khẩu cũng gắn với phiên.
     - Khi thử trong trình duyệt, dùng tài liệu API được phục vụ cùng origin với backend để trình duyệt tự gửi cookie phiên. Client HTTP và Postman có thể dùng cookie jar.
     - Tiền tệ dùng VND. Ngày giờ cục bộ của ứng dụng không kèm độ lệch múi giờ.
     - Lỗi nghiệp vụ có status, error, message và timestamp. Dùng status hoặc error để xử lý, vì nội dung thông báo có thể đổi.
@@ -27,6 +28,26 @@ tags:
   - name: Quản trị
   - name: Chatbot
 paths:
+  /api/auth/csrf:
+    get:
+      tags:
+        - Tài khoản
+      summary: Lấy token CSRF cho phiên hiện tại
+      operationId: AuthCsrf
+      responses:
+        '200':
+          description: Token để gửi trong các request thay đổi dữ liệu.
+          headers:
+            Cache-Control:
+              schema: {type: string, const: no-store}
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [headerName, token]
+                properties:
+                  headerName: {type: string, const: X-CSRF-TOKEN}
+                  token: {type: string}
   /api/auth/login:
     post:
       tags:
@@ -259,16 +280,16 @@ paths:
           schema: {type: string}
         - name: minPrice
           in: query
-          description: Giá tối thiểu, đơn vị VND.
-          schema: {type: number}
+          description: Giá tối thiểu, đơn vị VND. Phải nhỏ hơn hoặc bằng maxPrice nếu gửi cả hai.
+          schema: {type: number, minimum: 0}
         - name: maxPrice
           in: query
           description: Giá tối đa, đơn vị VND.
-          schema: {type: number}
+          schema: {type: number, minimum: 0}
         - name: keyword
           in: query
           description: Từ khóa tìm sản phẩm.
-          schema: {type: string}
+          schema: {type: string, maxLength: 100}
         - name: sort
           in: query
           description: Hỗ trợ price-asc, price-desc, name-asc và name-desc. Mặc định hoặc giá trị khác sẽ sắp
@@ -3056,11 +3077,12 @@ components:
         image: {type: string, format: binary}
     UpdateProfileRequest:
       type: object
+      description: Các trường bỏ qua hoặc gửi null giữ nguyên giá trị hiện tại.
       properties:
-        fullName: {type: [string, 'null']}
-        email: {type: [string, 'null'], format: email}
-        phone: {type: [string, 'null']}
-        address: {type: [string, 'null']}
+        fullName: {type: [string, 'null'], maxLength: 100}
+        email: {type: [string, 'null'], format: email, maxLength: 150}
+        phone: {type: [string, 'null'], maxLength: 15}
+        address: {type: [string, 'null'], maxLength: 255}
     UserResponse:
       type: object
       required:

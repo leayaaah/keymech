@@ -2,8 +2,10 @@ package vn.edu.iuh.keymech.ai;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -87,7 +89,9 @@ class ChatbotRagIntegrationTests {
     @Test
     @DisplayName("TC-BOT-08–12, TC-BOT-14–15, TC-IDX-01–02: RAG, đồng bộ và reindex")
     void indexesCatalogAndServesRagWithFallbackAndAdminOnlyReindex() throws Exception {
-        var mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
+        var mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity())
+            .defaultRequest(get("/").with(csrf()))
+            .build();
         await(() -> count("SELECT COUNT(*) FROM vector_store WHERE JSON_VALUE(metadata, '$.type') = 'KNOWLEDGE'") >= 5);
         assertThat(count("SELECT COUNT(*) FROM vector_store WHERE JSON_VALUE(metadata, '$.type') = 'PRODUCT'"))
             .isEqualTo(count("SELECT COUNT(*) FROM products p JOIN categories c ON c.id = p.category_id "

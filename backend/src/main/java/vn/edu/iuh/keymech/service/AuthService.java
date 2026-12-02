@@ -10,6 +10,7 @@ import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.context.SecurityContextRepository;
+import org.springframework.security.web.csrf.CsrfTokenRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -55,6 +56,7 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final AuthenticationManager authenticationManager;
     private final SecurityContextRepository securityContextRepository;
+    private final CsrfTokenRepository csrfTokenRepository;
     private final EmailService emailService;
     private final CodeGenerator codeGenerator;
     private final ActivityTracker activityTracker;
@@ -67,6 +69,7 @@ public class AuthService {
                        PasswordEncoder passwordEncoder,
                        AuthenticationManager authenticationManager,
                        SecurityContextRepository securityContextRepository,
+                       CsrfTokenRepository csrfTokenRepository,
                        EmailService emailService,
                        CodeGenerator codeGenerator,
                        ActivityTracker activityTracker) {
@@ -74,6 +77,7 @@ public class AuthService {
         this.passwordEncoder = passwordEncoder;
         this.authenticationManager = authenticationManager;
         this.securityContextRepository = securityContextRepository;
+        this.csrfTokenRepository = csrfTokenRepository;
         this.emailService = emailService;
         this.codeGenerator = codeGenerator;
         this.activityTracker = activityTracker;
@@ -98,6 +102,7 @@ public class AuthService {
         HttpSession session = httpRequest.getSession(true);
         String visitorId = (String) session.getAttribute(SessionKeys.VISITOR_ID);
         httpRequest.changeSessionId();
+        csrfTokenRepository.saveToken(null, httpRequest, null);
 
         if (userDetails.getRole().equals("CUSTOMER")) {
             activityTracker.attachGuestActivities(visitorId, userDetails.getId());

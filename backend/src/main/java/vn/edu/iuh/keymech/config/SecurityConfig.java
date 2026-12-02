@@ -19,6 +19,9 @@ import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.context.SecurityContextHolderFilter;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.security.web.context.SecurityContextRepository;
+import org.springframework.security.web.csrf.CsrfException;
+import org.springframework.security.web.csrf.CsrfTokenRepository;
+import org.springframework.security.web.csrf.HttpSessionCsrfTokenRepository;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
@@ -43,6 +46,11 @@ public class SecurityConfig {
     }
 
     @Bean
+    CsrfTokenRepository csrfTokenRepository() {
+        return new HttpSessionCsrfTokenRepository();
+    }
+
+    @Bean
     CorsConfigurationSource corsConfigurationSource(AppProperties props) {
         CorsConfiguration cfg = new CorsConfiguration();
         cfg.setAllowedOrigins(List.of(props.corsOrigin()));
@@ -63,10 +71,11 @@ public class SecurityConfig {
     SecurityFilterChain filterChain(HttpSecurity http,
                                     CartAccessManager cartAccess,
                                     SecurityContextRepository repo,
+                                    CsrfTokenRepository csrfTokens,
                                     @Qualifier("corsConfigurationSource") CorsConfigurationSource cors,
                                     VisitorFilter visitorFilter) throws Exception {
         http
-          .csrf(AbstractHttpConfigurer::disable)       // giai đoạn dev; quyết định bật lại ở Sprint 4
+          .csrf(csrf -> csrf.csrfTokenRepository(csrfTokens))
           .cors(c -> c.configurationSource(cors))
           .securityContext(sc -> sc.securityContextRepository(repo))
           .addFilterAfter(visitorFilter, SecurityContextHolderFilter.class)
@@ -86,8 +95,13 @@ public class SecurityConfig {
           .exceptionHandling(e -> e
             .authenticationEntryPoint((req, res, ex) ->
                 writeError(res, 401, "UNAUTHORIZED", "Vui lòng đăng nhập"))
-            .accessDeniedHandler((req, res, ex) ->
-                writeError(res, 403, "FORBIDDEN", "Bạn không có quyền thực hiện thao tác này")))
+            .accessDeniedHandler((req, res, ex) -> {
+                if (ex instanceof CsrfException) {
+                    writeError(res, 403, "CSRF_INVALID", "Mã bảo vệ phiên không hợp lệ. Vui lòng thử lại.");
+                } else {
+                    writeError(res, 403, "FORBIDDEN", "Bạn không có quyền thực hiện thao tác này");
+                }
+            }))
           .formLogin(AbstractHttpConfigurer::disable)
           .httpBasic(AbstractHttpConfigurer::disable);
         return http.build();
