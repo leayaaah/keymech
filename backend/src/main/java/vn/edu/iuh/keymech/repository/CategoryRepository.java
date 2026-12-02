@@ -12,8 +12,6 @@ import vn.edu.iuh.keymech.model.enums.VisibilityStatus;
 
 public interface CategoryRepository extends JpaRepository<Category, Long> {
     Optional<Category> findBySlug(String slug);
-    boolean existsByName(String name);
-    boolean existsBySlug(String slug);
     List<Category> findByStatus(VisibilityStatus status, Sort sort);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)

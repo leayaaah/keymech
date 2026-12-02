@@ -68,27 +68,6 @@ public class EmailService {
     }
 
     @Async
-    public void sendOrderConfirmationEmail(String toEmail, OrderConfirmationData data) {
-        try {
-            Context context = new Context();
-            context.setVariable("orderCode", data.orderCode());
-            context.setVariable("orderDate", data.orderDate());
-            context.setVariable("receiverName", data.receiverName());
-            context.setVariable("receiverPhone", data.receiverPhone());
-            context.setVariable("shippingAddress", data.shippingAddress());
-            context.setVariable("paymentMethod", data.paymentMethod());
-            context.setVariable("items", data.items());
-            context.setVariable("totalAmount", data.totalAmount());
-
-            String html = templateEngine.process("mail/order", context);
-            sendHtmlEmail(toEmail, "Xác nhận đơn hàng " + data.orderCode(), html);
-        } catch (Exception e) {
-            log.warn("Không thể gửi email xác nhận đơn hàng tới {}: {}", maskEmail(toEmail),
-                e.getClass().getSimpleName());
-        }
-    }
-
-    @Async
     @TransactionalEventListener
     public void sendCustomStatusEmail(CustomStatusNotice data) {
         try {
@@ -135,24 +114,6 @@ public class EmailService {
         }
         return local.substring(0, 2) + "***" + local.substring(local.length() - 1) + "@" + domain;
     }
-
-    public record OrderConfirmationData(
-        String orderCode,
-        String orderDate,
-        String receiverName,
-        String receiverPhone,
-        String shippingAddress,
-        String paymentMethod,
-        java.util.List<OrderItemData> items,
-        String totalAmount
-    ) {}
-
-    public record OrderItemData(
-        String productName,
-        int quantity,
-        String unitPrice,
-        String lineTotal
-    ) {}
 
     record CustomStatusNotice(String email, String requestCode, CustomStatus newStatus, String note) {}
 }
