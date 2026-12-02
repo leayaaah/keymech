@@ -89,7 +89,7 @@ export default function VietQrPayment({ order, onOrderUpdate }) {
 
   return (
     <section className="km-panel km-vietqr">
-      <div>
+      <div className="km-vietqr-details">
         <h2>VietQR thử nghiệm</h2>
         <dl>
           <dt>Số tiền</dt><dd>{formatVND(totalAmount)}</dd>
@@ -102,7 +102,12 @@ export default function VietQrPayment({ order, onOrderUpdate }) {
           </p>
         )}
         {demoEnabled && !expired && (
-          <button type="button" className="km-btn km-btn-primary" disabled={submitting} onClick={simulate}>
+          <button
+            type="button"
+            className="km-btn km-btn-primary km-vietqr-simulate"
+            disabled={submitting}
+            onClick={simulate}
+          >
             {submitting ? 'Đang mô phỏng…' : 'Mô phỏng chuyển khoản'}
           </button>
         )}
