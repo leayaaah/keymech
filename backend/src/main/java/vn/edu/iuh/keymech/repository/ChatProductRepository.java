@@ -46,9 +46,16 @@ public interface ChatProductRepository extends Repository<Product, Long> {
     @Query("SELECT p.id AS id, p.name AS name, p.brand AS brand FROM Product p JOIN p.category c " + PUBLIC_STATUS)
     List<CatalogName> findPublicCatalogNames();
 
-    @Query("SELECT p.id FROM Product p JOIN p.category c " + PUBLIC_STATUS + CATALOG_FILTER)
+    @Query("SELECT p.id FROM Product p JOIN p.category c " + PUBLIC_STATUS + CATALOG_FILTER
+        + " AND (:brand IS NULL OR lower(p.brand) = :brand)"
+        + " AND (:switchType IS NULL OR lower(p.switchType) = :switchType) ORDER BY p.price, p.id")
     List<Long> findAvailableCatalogIds(@Param("layout") String layout, @Param("minPrice") BigDecimal minPrice,
-                                       @Param("maxPrice") BigDecimal maxPrice, @Param("category") String category);
+                                       @Param("maxPrice") BigDecimal maxPrice, @Param("category") String category,
+                                       @Param("brand") String brand, @Param("switchType") String switchType);
+
+    default List<Long> findAvailableCatalogIds(String layout, BigDecimal minPrice, BigDecimal maxPrice, String category) {
+        return findAvailableCatalogIds(layout, minPrice, maxPrice, category, null, null);
+    }
 
     @Query(PUBLIC_PRODUCTS + " AND p.stockQuantity > 0 AND (c.slug = 'switch'"
         + " OR (c.slug IN ('keycap', 'stabilizer', 'dung-cu-phu-kien') AND p.layout IS NULL)"

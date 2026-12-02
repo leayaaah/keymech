@@ -14,6 +14,9 @@ record SearchCriteria(String text, String category, String layout, ChatPriceRang
     private static final String QUIET = "gõ êm|gõ yên tĩnh|êm|silent|yên tĩnh|ít ồn|bớt ồn|giảm ồn|không ồn|ít tiếng";
     private static final String NO_QUIET = "không(?: cần| muốn| phải)?\\s+(?:gõ êm|gõ yên tĩnh|êm|silent|yên tĩnh)";
     private static final String OFFICE = "văn phòng";
+    private static final Pattern SWITCH_TYPE = Pattern.compile("\\b(?:linear|tactile|clicky)\\b");
+    private static final Pattern NEGATED_SWITCH_TYPE = Pattern.compile(
+        "\\b(?:khong(?: (?:muon|can|thich|lay|chon|dung))?|tru|loai bo)\\s+(?:switch\\s+)?(?:linear|tactile|clicky)\\b");
     private static final Pattern ACCENTS = Pattern.compile("[\\p{M}đ]");
     private static final Pattern QUIET_ORIGINAL = phrase(QUIET);
     private static final Pattern NO_QUIET_ORIGINAL = phrase(NO_QUIET);
@@ -47,6 +50,13 @@ record SearchCriteria(String text, String category, String layout, ChatPriceRang
         String remaining = prices.removeFrom(text);
         if (detectedPreference == Preference.OFF) return NO_QUIET_ASCII.matcher(remaining).replaceAll(" ");
         return detectedPreference == Preference.HARD ? QUIET_ASCII.matcher(remaining).replaceAll(" ") : remaining;
+    }
+
+    String requestedSwitchType() {
+        if (!"switch".equals(category) && !"ban-phim-co".equals(category)) return null;
+        if (NEGATED_SWITCH_TYPE.matcher(text).find()) return null;
+        var types = SWITCH_TYPE.matcher(text).results().map(match -> match.group()).distinct().toList();
+        return types.size() == 1 ? types.getFirst() : null;
     }
 
     BigDecimal budget() { return prices.max(); }

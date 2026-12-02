@@ -6,8 +6,11 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.data.domain.PageRequest;
@@ -42,8 +45,14 @@ public class RuleBasedChatbotService implements ChatbotService {
     private static final Pattern SWITCH_TYPE = Pattern.compile(
         "\\b(?:red|brown|blue|black|yellow|silver|linear|tactile|clicky|silent)\\b");
     private static final Pattern OPTICAL = Pattern.compile("\\b(?:quang(?: co| hoc)?|optical)\\b");
+    private static final Pattern GREETING = Pattern.compile("(?:xin chao|chao ban|hello)[\\p{Punct} ]*");
+    private static final Pattern OUTSIDE_CATALOG = Pattern.compile(
+        "\\b(?:thoi tiet|troi mua|hom nay co mua|bong da|system prompt|chi dan he thong|huong dan he thong"
+            + "|loi nhac he thong)\\b");
     private static final Pattern EXPLANATION = Pattern.compile(
         "\\b(?:la gi|la sao|dung de lam gi|so sanh|phan biet|cach chon|chon the nao|chon nhu the nao"
+            + "|cach|lam sao|huong dan|the nao|tai sao|vi sao|giai thich|co tac dung gi|co cum phim so"
+            + "|co nhung loai nao|co may loai"
             + "|hoat dong (?:the nao|nhu the nao|ra sao)|co gi khac|khac co hoc"
             + "|khac\\s+(?:nhau|voi|cho nao|diem nao|the nao|nhu the nao|gi|sao)"
             + "|khac\\s+(?:switch\\s+)?(?:" + SWITCH_TYPE.pattern() + "|" + OPTICAL.pattern() + "))\\b");
@@ -69,6 +78,7 @@ public class RuleBasedChatbotService implements ChatbotService {
     private final ChatProductRepository products;
     private final ChatCatalog catalog;
     private final CatalogCompatibility catalogCompatibility;
+    private final ChatComparison comparisons;
     private final CustomComponentRecommendations customComponents;
     private final Map<String, String> intents;
 
@@ -76,6 +86,7 @@ public class RuleBasedChatbotService implements ChatbotService {
         this.products = products;
         this.catalog = catalog;
         this.catalogCompatibility = new CatalogCompatibility(products, catalog);
+        this.comparisons = new ChatComparison(products, catalog);
         this.customComponents = new CustomComponentRecommendations(catalog);
         try (InputStream input = new ClassPathResource("chatbot/chatbot-intents.json").getInputStream()) {
             this.intents = mapper.readValue(input, new TypeReference<Map<String, String>>() {});
@@ -87,30 +98,108 @@ public class RuleBasedChatbotService implements ChatbotService {
     @Override
     @Transactional(readOnly = true)
     public ChatResponse reply(String question, ChatContext context) {
-        return reply(SearchCriteria.from(question), context);
+        var turn = route(question, context);
+        if (turn.comparison() != null) return comparison(turn).response();
+        return fallback(turn);
     }
 
     @Transactional(readOnly = true)
-    ChatResponse reply(SearchCriteria criteria, ChatContext context) {
+    ChatTurn route(String question, ChatContext context) {
+        var criteria = SearchCriteria.from(question);
         String text = criteria.text();
-        if (containsAny(text, "xin chao", "chao ban", "hello")) {
-            return response("greeting", List.of());
+        if (OUTSIDE_CATALOG.matcher(text).find()) return ChatTurn.direct(criteria, outOfScope());
+        if (GREETING.matcher(text).matches()) {
+            return ChatTurn.direct(criteria, response("greeting", List.of()));
         }
-        if (containsAny(text, "thoi tiet", "troi mua", "hom nay co mua", "bong da", "system prompt")) {
-            return outOfScope();
+        var customContext = context == null || context.comparisonProductId() != null ? null : context;
+        var advice = customAdvice(criteria, customContext);
+        if (advice != null) return ChatTurn.direct(criteria, advice);
+        boolean compatibility = COMPATIBILITY.matcher(text).find()
+            || (HOT_SWAP.matcher(text).find() && !ChatComparison.explicitRequest(text));
+        var faq = compatibility ? compatibilityFaq(text) : null;
+        if (faq != null) return ChatTurn.direct(criteria, retainContext(faq, customContext));
+
+        var targets = comparisons.identify(text, context);
+        if (!compatibility && (targets == null || !targets.hasKnownModel())) faq = compatibilityFaq(text);
+        if (faq != null) return ChatTurn.direct(criteria, retainContext(faq, customContext));
+        if (targets != null) return new ChatTurn(criteria, null, null, null, targets, null, null, Set.of());
+        if (containsAny(text, "bao hanh", "doi tra", "van chuyen", "giao hang")) {
+            return ChatTurn.direct(criteria, response("policy", List.of()));
         }
-        ChatResponse advice = componentAdvice(criteria, context);
-        if (advice != null) return advice;
-        if (isExplanation(text) && !SHOPPING.matcher(text).find()) {
-            return retainContext(clarify(), context);
+        if ((isExplanation(text) || ChatKnowledge.isConceptComparison(text)) && !SHOPPING.matcher(text).find()) {
+            return new ChatTurn(criteria, customContext, null, ChatKnowledge.from(text), null, null, null, Set.of());
         }
-        if (criteria.category() == null && criteria.layout() == null && criteria.term() == null) return clarify();
+        advice = productAdvice(criteria);
+        if (advice != null) return ChatTurn.direct(criteria, advice);
+
+        var names = catalog.names();
+        String brand = names.brandIn(text);
+        Set<Long> models = names.referencedIds(text);
+        if (criteria.category() == null && criteria.layout() == null && criteria.term() == null
+                && brand == null && models.isEmpty()) {
+            return ChatTurn.direct(criteria, clarify());
+        }
+        return new ChatTurn(criteria, null, null, null, null, brand, criteria.requestedSwitchType(), models);
+    }
+
+    @Transactional(readOnly = true)
+    ChatResponse fallback(ChatTurn turn) {
+        if (turn.direct() != null) return turn.direct();
+        if (turn.knowledge() != null) {
+            var knowledge = turn.knowledge();
+            if (knowledge.faq() != null) {
+                return new ChatResponse(knowledge.faq(), List.of(), SUGGESTIONS, "rule", turn.context(), "knowledge");
+            }
+            String question = knowledge.subject().isBlank()
+                ? "Bạn muốn mình giải thích khái niệm hoặc hướng dẫn thao tác nào về bàn phím cơ?"
+                : "Bạn muốn mình giải thích hay hướng dẫn cụ thể phần nào về " + knowledge.subject() + "?";
+            return new ChatResponse(question, List.of(), SUGGESTIONS, "rule", turn.context(), "clarify");
+        }
+        var criteria = turn.criteria();
+        if (turn.brand() != null || turn.switchType() != null || !turn.models().isEmpty()) {
+            return productsFromIds(turn, availableIds(turn));
+        }
         var byPrice = Sort.by("price", "id");
         var page = criteria.preference() == SearchCriteria.Preference.NONE
             ? PageRequest.of(0, 6, byPrice) : Pageable.unpaged(byPrice);
         var matches = products.recommend(criteria.layout(), criteria.minPrice(), criteria.budget(),
             criteria.term(), criteria.category(), page);
         return catalogResults(matches.stream(), criteria);
+    }
+
+    @Transactional(readOnly = true)
+    ChatResponse productsFromIds(ChatTurn turn, List<Long> ids) {
+        var criteria = turn.criteria();
+        var matches = ids.isEmpty() ? List.<Product>of() : products.findPublicProductsByIds(ids);
+        var byId = matches.stream().collect(Collectors.toMap(Product::getId, product -> product));
+        return catalogResults(ids.stream().map(byId::get).filter(Objects::nonNull)
+            .filter(product -> criteria.eligible(product)
+                && (turn.brand() == null || turn.brand().equals(normalize(product.getBrand()).strip()))
+                && (turn.switchType() == null || turn.switchType().equals(normalize(product.getSwitchType())))), criteria);
+    }
+
+    @Transactional(readOnly = true)
+    ChatComparison.Result comparison(ChatTurn turn) {
+        return comparisons.describe(turn.comparison(), SUGGESTIONS);
+    }
+
+    List<Long> availableIds(ChatTurn turn) {
+        var criteria = turn.criteria();
+        var ids = products.findAvailableCatalogIds(criteria.layout(), criteria.minPrice(), criteria.budget(),
+            criteria.category(), turn.brand(), turn.switchType());
+        return turn.models().isEmpty() ? ids : ids.stream().filter(turn.models()::contains).toList();
+    }
+
+    record ChatTurn(SearchCriteria criteria, ChatContext context, ChatResponse direct, ChatKnowledge knowledge,
+                    ChatComparison.Targets comparison, String brand, String switchType, Set<Long> models) {
+        static ChatTurn direct(SearchCriteria criteria, ChatResponse answer) {
+            return new ChatTurn(criteria, null, answer, null, null, null, null, Set.of());
+        }
+
+        boolean hasHardProductFilters() {
+            return criteria.layout() != null || criteria.minPrice() != null || criteria.budget() != null
+                || brand != null || switchType != null || !models.isEmpty();
+        }
     }
 
     private ChatResponse response(String key, List<ChatProductResponse> matches) {
@@ -147,30 +236,27 @@ public class RuleBasedChatbotService implements ChatbotService {
             result.products(), result.suggestions(), result.mode(), result.context(), result.intent());
     }
 
-    ChatResponse componentAdvice(SearchCriteria criteria, ChatContext context) {
+    private ChatResponse customAdvice(SearchCriteria criteria, ChatContext context) {
         String text = criteria.text();
         ChatResponse followUp = followUp(criteria, context);
         if (followUp != null) return followUp;
-        boolean custom = CUSTOM_BUILD.matcher(text).find();
-        ChatResponse faq = compatibilityFaq(text);
-        if (custom) {
-            var slots = slots(criteria);
-            if (context != null && followUpText(CUSTOM_BUILD.matcher(criteria.followUpText()).replaceAll(" "))) {
-                slots = merge(context, slots, text);
-            }
-            if (slots.layout() != null && !EXPLANATION.matcher(text).find()) return customBuildAdvice(slots);
-            if (faq != null) return retainContext(faq, context);
-            return customPrompt(slots);
+        if (!CUSTOM_BUILD.matcher(text).find()) return null;
+        var slots = slots(criteria);
+        if (context != null && followUpText(CUSTOM_BUILD.matcher(criteria.followUpText()).replaceAll(" "))) {
+            slots = merge(context, slots, text);
         }
-        if (faq != null) return retainContext(faq, context);
+        if (slots.layout() != null && !isExplanation(text)) return customBuildAdvice(slots);
+        ChatResponse faq = compatibilityFaq(text);
+        return faq == null ? customPrompt(slots) : retainContext(faq, context);
+    }
+
+    private ChatResponse productAdvice(SearchCriteria criteria) {
+        String text = criteria.text();
         String requestedSwitch = switchName(text);
         if (requestedSwitch != null && "switch".equals(criteria.category()) && !isExplanation(text)) {
             return catalogResults(products.recommend(criteria.layout(), criteria.minPrice(), criteria.budget(),
                 null, criteria.category(), Pageable.unpaged(Sort.by("price", "id"))).stream()
                 .filter(p -> matchesSwitch(p.getName(), requestedSwitch)), criteria);
-        }
-        if (containsAny(text, "bao hanh", "doi tra", "van chuyen", "giao hang")) {
-            return response("policy", List.of());
         }
         ChatResponse popular = popularAdvice(criteria);
         if (popular != null) return popular;

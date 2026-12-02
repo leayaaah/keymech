@@ -2054,6 +2054,11 @@ components:
           maxLength: 50
           pattern: '^(?:(?:cherry(?: mx)?|gateron|kailh(?: box| speed)?|akko|outemu) )?(?:silent )?(?:red|brown|blue|yellow|black|green|white|silver|purple|oil
             king|speed silver|durock t1)$'
+        comparisonProductId:
+          type: [integer, 'null']
+          format: int64
+          minimum: 1
+          description: ID mẫu công khai đã nhận diện khi đang chờ khách cung cấp mẫu cần so sánh.
     ChatFeedbackRequest:
       type: object
       required:
@@ -2137,7 +2142,9 @@ components:
           anyOf:
             - {$ref: '#/components/schemas/ChatContext'}
             - {type: 'null'}
-        intent: {type: [string, 'null']}
+        intent:
+          type: [string, 'null']
+          description: Ý định xử lý, ví dụ knowledge, compare, recommend, clarify hoặc custom.
         answerId: {type: string, format: uuid}
     CheckoutRequest:
       type: object
