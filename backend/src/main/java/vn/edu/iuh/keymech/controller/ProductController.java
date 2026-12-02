@@ -20,6 +20,7 @@ import vn.edu.iuh.keymech.util.SessionKeys;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
+import jakarta.validation.Valid;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 
@@ -67,7 +68,7 @@ public class ProductController {
      * Trang rỗng trả về content rỗng (không ném lỗi).
      */
     @GetMapping("/api/products")
-    public ResponseEntity<PageResponse<ProductsResponse>> list(@ModelAttribute ProductsFilterRequest f) {
+    public ResponseEntity<PageResponse<ProductsResponse>> list(@Valid @ModelAttribute ProductsFilterRequest f) {
         PageResponse<ProductsResponse> result = PageResponse.of(productService.list(f));
         // Chỉ ghi SEARCH khi có từ khóa; VIEW_PRODUCT dành cho trang chi tiết sản phẩm.
         if (f.keyword() != null && !f.keyword().isBlank()) {

@@ -176,6 +176,7 @@ export function CustomerProfilePage() {
             <input
               id="profile-fullname"
               type="text"
+              maxLength={100}
               className={`km-input ${fieldErrors.fullName ? 'km-input--error' : ''}`}
               value={fullName}
               onChange={(e) => {
@@ -214,6 +215,7 @@ export function CustomerProfilePage() {
           <input
             id="profile-phone"
             type="tel"
+            maxLength={15}
             className={`km-input ${fieldErrors.phone ? 'km-input--error' : ''}`}
             value={phone}
             placeholder="09xxxxxxxx"
@@ -235,6 +237,7 @@ export function CustomerProfilePage() {
           <input
             id="profile-address"
             type="text"
+            maxLength={255}
             className="km-input"
             value={address}
             placeholder="Số nhà, tên đường, quận/huyện, tỉnh/thành"
