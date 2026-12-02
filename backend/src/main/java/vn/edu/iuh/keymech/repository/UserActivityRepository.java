@@ -10,9 +10,6 @@ import vn.edu.iuh.keymech.model.UserActivity;
 import vn.edu.iuh.keymech.model.enums.EventType;
 
 public interface UserActivityRepository extends JpaRepository<UserActivity, Long> {
-    List<UserActivity> findByVisitorIdOrderByCreatedAtDesc(String visitorId);
-    List<UserActivity> findByUserIdOrderByCreatedAtDesc(Long userId);
-
     @Modifying
     @Query("update UserActivity a set a.userId = :userId where a.visitorId = :visitorId and a.userId is null")
     int attachGuestActivities(@Param("visitorId") String visitorId, @Param("userId") Long userId);

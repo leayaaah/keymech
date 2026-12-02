@@ -1,9 +1,5 @@
 package vn.edu.iuh.keymech.service;
 
-import java.math.BigDecimal;
-import java.util.List;
-import java.util.stream.Collectors;
-
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -118,18 +114,5 @@ public class ProductService {
     public Product findById(Long id) {
         return productRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy sản phẩm"));
-    }
-
-    /**
-     * Lấy các product theo danh sách id (dùng cho Cart, Chatbot).
-     */
-    public List<Product> findByIdIn(List<Long> ids) {
-        return productRepository.findAllById(ids);
-    }
-
-    public List<Product> findActiveByIdIn(List<Long> ids) {
-        return productRepository.findAllById(ids).stream()
-                .filter(p -> p.getStatus() == VisibilityStatus.ACTIVE)
-                .collect(Collectors.toList());
     }
 }

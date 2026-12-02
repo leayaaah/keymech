@@ -8,8 +8,6 @@ import org.springframework.data.repository.query.Param;
 import vn.edu.iuh.keymech.model.OrderItem;
 
 public interface OrderItemRepository extends JpaRepository<OrderItem, Long> {
-    List<OrderItem> findByOrderId(Long orderId);
-
     @Query("""
         select item.order.id as orderId, product.name as productName, product.imageUrl as imageUrl
         from OrderItem item join item.product product

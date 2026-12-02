@@ -13,7 +13,6 @@ import vn.edu.iuh.keymech.model.enums.CustomStatus;
 public interface CustomRequestRepository extends JpaRepository<CustomRequest, Long> {
     Page<CustomRequest> findByUserId(Long userId, Pageable pageable);
     Optional<CustomRequest> findByIdAndUserId(Long id, Long userId);
-    Optional<CustomRequest> findByRequestCode(String requestCode);
     Page<CustomRequest> findByStatus(CustomStatus status, Pageable pageable);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
