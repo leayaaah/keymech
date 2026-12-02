@@ -2,6 +2,7 @@ package vn.edu.iuh.keymech.ai;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -14,12 +15,14 @@ import static org.mockito.Mockito.when;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.data.domain.Page;
+import org.springframework.ai.vectorstore.VectorStore;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import tools.jackson.databind.ObjectMapper;
@@ -180,11 +183,28 @@ class RuleBasedChatbotServiceTest {
 
     @Test
     void reply_unrecognizedExplanation_asksForDetailsWithoutCatalogSearch() {
-        var response = chatbot.reply("Layout 75% là gì?");
+        var response = chatbot.reply("Firmware remap là gì?");
 
         assertEquals("clarify", response.intent());
         assertTrue(response.products().isEmpty());
         verifyNoInteractions(products);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "Phím 75% là gì?,phím mũi tên",
+        "75% khác TKL thế nào?,cụm điều hướng riêng",
+        "Gõ tiếng Việt trên phím cơ thế nào?,Telex hoặc VNI"
+    })
+    @DisplayName("TC-BOT-19: Câu kiến thức giữ đúng chủ đề khi dùng Rule")
+    void reply_knownKnowledge_usesTheMatchingFaq(String message, String expected) {
+        var response = chatbot.reply(message);
+
+        assertEquals("knowledge", response.intent());
+        assertTrue(response.answer().contains(expected));
+        assertTrue(response.products().isEmpty());
+        verify(products, never()).recommend(any(), any(), any(), any(), any(), any());
+        verify(products, never()).findPublicProductsByIds(any());
     }
 
     @ParameterizedTest
@@ -219,15 +239,50 @@ class RuleBasedChatbotServiceTest {
     }
 
     @Test
+    @DisplayName("TC-BOT-20: Xác nhận biến thể trước khi đối chiếu tên mẫu")
+    void reply_ambiguousModel_waitsForVariant() {
+        var pro = part(10, "ban-phim-co", "Keychron K8 Pro TKL", 2_500_000, 0, "TKL", "Tactile",
+            "{\"connectivity\":\"USB-C và Bluetooth\"}");
+        var standard = part(11, "ban-phim-co", "Keychron K8 TKL", 2_390_000, 3, "TKL", "Tactile", "{}");
+        var compact = part(12, "ban-phim-co", "Keychron K6 65%", 1_990_000, 5, "65%", "Linear", "{}");
+        var models = List.of(pro, standard, compact);
+        var names = models.stream().map(product -> {
+            var item = mock(ChatProductRepository.CatalogName.class);
+            when(item.getName()).thenReturn(product.getName());
+            when(item.getId()).thenReturn(product.getId());
+            return item;
+        }).toList();
+        when(products.findPublicCatalogNames()).thenReturn(names);
+        when(products.findPublicProductsByIds(any())).thenAnswer(call -> {
+            java.util.Collection<Long> ids = call.getArgument(0);
+            return models.stream().filter(product -> ids.contains(product.getId())).toList();
+        });
+
+        var ambiguity = chatbot.reply("K6 với K8 khác gì?");
+        assertTrue(ambiguity.answer().contains("khớp nhiều mẫu"));
+        assertTrue(ambiguity.products().isEmpty());
+        assertEquals(12L, ambiguity.context().comparisonProductId());
+
+        var resolved = chatbot.reply("K8 Pro", ambiguity.context());
+        assertEquals("compare", resolved.intent());
+        assertEquals(List.of(12L, 10L), resolved.products().stream().map(ChatProductResponse::id).toList());
+        assertFalse(resolved.products().getLast().inStock());
+        assertTrue(resolved.answer().contains("USB-C và Bluetooth"));
+        assertTrue(resolved.answer().contains("Hết hàng"));
+    }
+
+    @Test
+    void requestedSwitchType_preservesPositiveFiltersWithNoisePreferences() {
+        assertEquals("linear", SearchCriteria.from("Switch linear không ồn").requestedSwitchType());
+        assertNull(SearchCriteria.from("Switch không muốn clicky").requestedSwitchType());
+    }
+
+    @Test
     void reply_linearSwitchPurchase_returnsCatalogCards() {
-        Product product = new Product();
-        product.setId(6L);
-        product.setName("Switch Linear");
-        product.setSwitchType("Linear");
-        product.setPrice(BigDecimal.valueOf(120_000));
-        product.setStockQuantity(10);
-        when(products.recommend(eq(null), eq(null), eq(null), eq("linear"), eq("switch"), any(Pageable.class)))
-            .thenReturn(new PageImpl<>(List.of(product)));
+        Product product = part(6, "switch", "Switch Linear", 120_000, 10, null, "Linear", "{}");
+        when(products.findAvailableCatalogIds(null, null, null, "switch", null, "linear"))
+            .thenReturn(List.of(6L));
+        when(products.findPublicProductsByIds(List.of(6L))).thenReturn(List.of(product));
 
         var response = chatbot.reply("Switch linear");
 
@@ -244,22 +299,32 @@ class RuleBasedChatbotServiceTest {
         "Switch này không ổn, 1 2 3"
     })
     void reply_switchNoise_ranksInStockProductsInBothModes(String question, String expectedIds) {
-        var executor = mock(ExecutorService.class);
-        var ai = new AiChatbotService(chatbot, products, catalog, null, null, null, executor, 8, mock(RecommendationService.class));
+        var matches = List.of(
+            part(1, "switch", "Clicky", 30_000, 7, null, "Clicky", "{}"),
+            part(2, "switch", "Linear", 40_000, 8, null, "Linear", "{}"),
+            part(3, "switch", "Silent", 60_000, 3, null, "Linear", "{\"silent\":true}"),
+            part(4, "switch", "Silent hết hàng", 10_000, 0, null, "Linear", "{\"silent\":true}"));
         when(products.recommend(eq(null), eq(null), eq(null), eq("switch"), eq("switch"), any(Pageable.class)))
-            .thenReturn(new PageImpl<>(List.of(
-                part(1, "switch", "Clicky", 30_000, 7, null, "Clicky", "{}"),
-                part(2, "switch", "Linear", 40_000, 8, null, "Linear", "{}"),
-                part(3, "switch", "Silent", 60_000, 3, null, "Linear", "{\"silent\":true}"),
-                part(4, "switch", "Silent hết hàng", 10_000, 0, null, "Linear", "{\"silent\":true}"))));
+            .thenReturn(new PageImpl<>(matches));
 
         var response = chatbot.reply(question);
         var ids = java.util.Arrays.stream(expectedIds.split(" ")).map(Long::valueOf).toList();
         assertEquals(ids, response.products().stream().map(ChatProductResponse::id).toList());
         assertTrue(response.answer().contains("còn hàng"));
         if (ids.getFirst() == 3L) {
-            assertEquals(response, ai.reply(question));
-            verifyNoInteractions(executor);
+            var recommendations = mock(RecommendationService.class);
+            var store = mock(VectorStore.class);
+            var eligible = List.of(1L, 2L, 3L);
+            when(products.findAvailableCatalogIds(null, null, null, "switch", null, null)).thenReturn(eligible);
+            when(products.findPublicProductsByIds(eligible)).thenReturn(matches);
+            // Kết quả vector không được vượt ưu tiên silent và ràng buộc còn hàng.
+            when(recommendations.findChatProducts(any(), eq(eligible), eq(store))).thenReturn(eligible);
+            try (var executor = Executors.newSingleThreadExecutor()) {
+                var ai = new AiChatbotService(chatbot, products, catalog, store, null,
+                    mock(ChatQueryEmbeddings.class), executor, 8, recommendations);
+                assertEquals(response, ai.reply(question));
+            }
+            verify(recommendations).findChatProducts(any(), eq(eligible), eq(store));
         }
     }
 

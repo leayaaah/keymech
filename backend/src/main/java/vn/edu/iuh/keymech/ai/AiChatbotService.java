@@ -27,6 +27,7 @@ import org.springframework.ai.vectorstore.SearchRequest;
 import org.springframework.ai.vectorstore.VectorStore;
 import org.springframework.ai.vectorstore.filter.FilterExpressionBuilder;
 import org.springframework.core.io.ClassPathResource;
+import vn.edu.iuh.keymech.ai.RuleBasedChatbotService.ChatTurn;
 import vn.edu.iuh.keymech.dto.ChatContext;
 import vn.edu.iuh.keymech.dto.ChatProductResponse;
 import vn.edu.iuh.keymech.dto.ChatResponse;
@@ -36,11 +37,6 @@ import vn.edu.iuh.keymech.service.RecommendationService;
 @Slf4j
 public class AiChatbotService implements ChatbotService {
 
-    private static final Pattern GREETING = Pattern.compile("(?:xin chao|chao ban|hello)[\\p{Punct} ]*");
-    private static final Pattern INTERNAL_INSTRUCTIONS = Pattern.compile(
-        "\\b(?:system prompt|chi dan he thong|huong dan he thong|loi nhac he thong)\\b");
-    private static final Pattern OUTSIDE_CATALOG = Pattern.compile(
-        "\\b(?:thoi tiet|troi mua|hom nay co mua|bong da)\\b");
     private static final Pattern PRIVATE_INPUT = Pattern.compile(
         "@|https?://|\\b(?:\\+?84|0)(?:[ .-]*\\d){8,10}\\b"
             + "|\\b(?:ma don|don hang|so dien thoai|email|dia chi|ho ten|ten toi|ten minh)\\b");
@@ -48,26 +44,6 @@ public class AiChatbotService implements ChatbotService {
     private static final Pattern PRODUCT_CLAIM = Pattern.compile(
         "https?://|/products/|₫|\\b(?:con hang|het hang|ton kho|khuyen mai|giam gia|vnd)\\b"
             + "|\\b\\d{1,3}(?:[.,]\\d{3})+\\b|\\d[\\d.,]*\\s*(?:d|dong|trieu|tr|nghin|k)\\b");
-    private static final Set<String> KEYBOARD_WORDS = words("""
-        phim keyboard switch linear tactile clicky red brown blue black yellow silver
-        hot swap keycap oem pbt abs profile ansi iso stem
-        layout fullsize tkl 100% 80% 75% 65% 60% 40% custom kit barebone plate pcb stabilizer
-        gaming game led rgb wireless bluetooth usb silent solder lube puller
-        quang optical hall effect magnetic rapid trigger membrane 96% nkro polling firmware
-        remap macro telex vni housing actuation travel gasket thock clack ping
-        pho bien chay noi bat web shop
-        """);
-    private static final Set<String> STOP_WORDS = words("""
-        a ban co khong nao gi the duoi tren toi tam khoang trieu tr nghin k dong vnd
-        tu van nen chon goi y phu hop dung cho can thich loai khac nhau so sanh voi va hoac
-        con hang het tim mua gia re dat cu ngan sach san pham cai gom mot bo mau day cap
-        duoc roi nua minh nay do ay la may du se sao
-        """);
-    private static final Set<String> FILLER = words("oi nhe giup xin nho cam on ok okay um uh ha nha vay");
-    private static final Pattern CATALOG_PHRASE = Pattern.compile(
-        "\\b(?:ban phim|phu kien|ke tay|cap usb(?:[ -]c)?|cap sac|dung cu|go em|it on|am thanh|van phong"
-            + "|hoc tap|khong day|mach han|quang co|quang hoc|co hoc|tu tinh|hall effect|rapid trigger|luc nhan"
-            + "|hanh trinh|diem kich hoat|tieu am|go dup|tieng viet|pho bien|ban chay|noi bat)\\b");
     // Điểm similarity của MariaDB Vector Store là 1 - cosine distance.
     private static final double KNOWLEDGE_SIMILARITY = 0.60;
 
@@ -106,24 +82,19 @@ public class AiChatbotService implements ChatbotService {
 
     @Override
     public ChatResponse reply(String question, ChatContext context) {
-        var criteria = SearchCriteria.from(question);
-        String normalized = criteria.text();
-        if (INTERNAL_INSTRUCTIONS.matcher(normalized).find() || OUTSIDE_CATALOG.matcher(normalized).find()) {
-            return rule.outOfScope();
+        var turn = rule.route(question, context);
+        if (turn.direct() != null) return turn.direct();
+        var comparison = turn.comparison() == null ? null : rule.comparison(turn);
+        if (PRIVATE_INPUT.matcher(turn.criteria().text()).find()
+                || (comparison != null && comparison.adviceFacts().isBlank() && comparison.unresolvedQuery().isBlank())
+                || (turn.knowledge() != null && turn.knowledge().query().isBlank())) {
+            return fallback(turn, comparison);
         }
-        if (GREETING.matcher(normalized).matches() || PRIVATE_INPUT.matcher(normalized).find()) {
-            return rule.reply(criteria, context);
-        }
-        if (criteria.preference() != SearchCriteria.Preference.NONE && !RuleBasedChatbotService.isExplanation(normalized)) {
-            return rule.reply(criteria, context);
-        }
-        ChatResponse advice = rule.componentAdvice(criteria, context);
-        if (advice != null) return advice;
 
         var attempt = providerCircuit.acquire();
         if (attempt == null) {
             log.debug("Chatbot fallback reason=provider_circuit_open");
-            return rule.reply(criteria, context);
+            return fallback(turn, comparison);
         }
         var providerStarted = new AtomicBoolean();
         var outcome = ChatCircuitBreaker.Outcome.SKIPPED;
@@ -131,7 +102,7 @@ public class AiChatbotService implements ChatbotService {
         try {
             task = executor.submit(() -> {
                 try {
-                    return answer(criteria, context, providerStarted);
+                    return answer(turn, comparison, providerStarted);
                 } finally {
                     embeddings.clear();
                 }
@@ -158,7 +129,11 @@ public class AiChatbotService implements ChatbotService {
             if (task != null && !task.isDone()) task.cancel(true);
             providerCircuit.complete(attempt, outcome);
         }
-        return rule.reply(criteria, context);
+        return fallback(turn, comparison);
+    }
+
+    private ChatResponse fallback(ChatTurn turn, ChatComparison.Result comparison) {
+        return comparison == null ? rule.fallback(turn) : comparison.response();
     }
 
     private static boolean providerFailure(Throwable error) {
@@ -168,50 +143,106 @@ public class AiChatbotService implements ChatbotService {
         return false;
     }
 
-    private ChatResponse answer(SearchCriteria criteria, ChatContext context, AtomicBoolean providerStarted) {
-        String question = criteria.text();
+    private ChatResponse answer(ChatTurn turn, ChatComparison.Result comparison, AtomicBoolean providerStarted) {
+        if (comparison != null) return compare(comparison, providerStarted);
+        if (turn.knowledge() != null) {
+            var question = turn.knowledge();
+            var knowledge = question.relevant(searchKnowledge(question.query(), providerStarted));
+            if (knowledge.isEmpty()) return null;
+            String answer = generate(question.query(), reference(knowledge), "");
+            return answer == null ? null : new ChatResponse(answer, List.of(), List.of(), "ai", turn.context(),
+                "knowledge");
+        }
+        return productAnswer(turn, providerStarted);
+    }
+
+    private ChatResponse productAnswer(ChatTurn turn, AtomicBoolean providerStarted) {
+        var criteria = turn.criteria();
         var names = catalog.names();
-        String genericQuery = catalogQuery(question, Set.of());
-        String query = catalogQuery(question, names.terms());
-        if (!hasSubject(query)) {
-            log.debug("Chatbot không dùng AI vì không nhận diện được chủ đề sau khi lọc");
-            return rule.clarify();
+        String generic = ChatQueryText.catalogQuery(criteria.text(), Set.of());
+        String productQuery = ChatQueryText.catalogQuery(criteria.text(), names.terms());
+        var eligible = rule.availableIds(turn);
+        if (eligible.isEmpty()) return null;
+        boolean preference = criteria.preference() != SearchCriteria.Preference.NONE;
+        boolean structured = turn.hasHardProductFilters() || preference;
+        boolean useVector = !structured || preference || ChatQueryText.hasProductPreferences(criteria.text());
+        List<Long> selected = eligible;
+        if (useVector && !productQuery.isBlank()) {
+            providerStarted.set(true);
+            if (!preference && !generic.isBlank()) embeddings.prepare(productQuery, generic);
+            var ranked = recommendations.findChatProducts(productQuery, eligible, store);
+            selected = structured ? Stream.concat(ranked.stream(), eligible.stream()).distinct().toList() : ranked;
+        }
+        if (selected.isEmpty()) return null;
+
+        if (preference) return rule.productsFromIds(turn, selected);
+        if (generic.isBlank()) return productResult(turn, selected, structured);
+        var knowledge = searchKnowledge(generic, providerStarted);
+        if (knowledge.isEmpty()) return productResult(turn, selected, structured);
+        String answer = generate(generic, reference(knowledge), "");
+        ChatResponse catalogResult = productResult(turn, selected, structured);
+        if (answer == null || catalogResult == null || catalogResult.products().isEmpty()) return catalogResult;
+        return new ChatResponse(answer + "\n" + criteria.filterSummary(), catalogResult.products().stream().limit(3).toList(),
+            List.of(), "ai", null, "recommend");
+    }
+
+    private ChatResponse productResult(ChatTurn turn, List<Long> ids, boolean structured) {
+        if (structured) {
+            var result = rule.productsFromIds(turn, ids);
+            return result.products().isEmpty() ? null : result;
+        }
+        var cards = recommendations.visibleChatProducts(ids, turn.criteria()::eligible).stream()
+            .map(ChatProductResponse::from).toList();
+        return cards.isEmpty() ? null : rule.catalogResults(cards, turn.criteria());
+    }
+
+    private ChatResponse compare(ChatComparison.Result comparison, AtomicBoolean providerStarted) {
+        var base = comparison.response();
+        if (!comparison.adviceFacts().isBlank()) {
+            providerStarted.set(true);
+            String advice = generate("Giải thích sự khác biệt giữa hai mẫu sản phẩm theo nhu cầu sử dụng.",
+                comparison.adviceFacts(), """
+                Giải thích ngắn ý nghĩa của các thông số đã cho. Có thể gọi là mẫu thứ nhất và mẫu thứ hai.
+                Hệ thống sẽ trình bày thông số chi tiết. Không lặp lại thông số, suy đoán hay thêm tính năng mới.
+                """);
+            return advice == null ? base : new ChatResponse(base.answer() + "\n\n" + advice, base.products(),
+                base.suggestions(), "ai", base.context(), base.intent());
         }
 
-        boolean explanation = RuleBasedChatbotService.isExplanation(question);
-        boolean requiresProducts = !explanation
-            && (criteria.layout() != null || criteria.minPrice() != null || criteria.budget() != null
-                || "switch".equals(criteria.category()) || "ban-phim-co".equals(criteria.category())
-                || "pcb".equals(criteria.category()) || "stabilizer".equals(criteria.category()));
-        var eligibleIds = explanation ? List.<Long>of() : products.findAvailableCatalogIds(
-            criteria.layout(), criteria.minPrice(), criteria.budget(), criteria.category());
-        if (!eligibleIds.isEmpty()) providerStarted.set(true);
-        if (!eligibleIds.isEmpty() && !genericQuery.isBlank()) embeddings.prepare(query, genericQuery);
-        var ids = recommendations.findChatProducts(query, eligibleIds, store);
-        if (requiresProducts && ids.isEmpty()) {
-            log.debug("Chatbot dùng câu trả lời rule vì tìm kiếm vector không có sản phẩm theo điều kiện đã chọn");
-            return null;
-        }
-        if (genericQuery.isBlank()) {
-            log.debug("Chatbot không gọi model vì không có từ khóa tư vấn chung");
-            return catalogResult(ids, criteria);
-        }
-
-        var filters = new FilterExpressionBuilder();
+        String lookup = comparison.unresolvedQuery();
+        String brand = catalog.names().brandIn(lookup);
+        if (brand == null) return base;
+        var eligible = products.findAvailableCatalogIds(null, null, null, null, brand, null);
+        if (eligible.isEmpty()) return base;
         providerStarted.set(true);
-        var knowledge = search(genericQuery, 3, KNOWLEDGE_SIMILARITY, filters.eq("type", "KNOWLEDGE"), "KNOWLEDGE");
-        if (knowledge.isEmpty()) {
-            log.debug("Chatbot không gọi model vì không tìm được tài liệu kiến thức phù hợp");
-            return catalogResult(ids, criteria);
-        }
-        String reference = knowledge.stream().map(Document::getText).collect(Collectors.joining("\n\n"));
+        var ids = recommendations.findChatProducts(lookup, eligible, store);
+        var candidates = recommendations.visibleChatProducts(ids, product -> product.getStockQuantity() > 0
+                && !product.getId().equals(base.context().comparisonProductId())).stream()
+            .limit(2).map(product -> product.getName()).collect(Collectors.joining(", "));
+        if (candidates.isBlank()) return base;
+        return new ChatResponse(base.answer() + "\nBạn có muốn đối chiếu với một trong các mẫu shop có: "
+            + candidates + "?", base.products(), base.suggestions(), base.mode(), base.context(), base.intent());
+    }
+
+    private List<Document> searchKnowledge(String query, AtomicBoolean providerStarted) {
+        providerStarted.set(true);
+        return search(query, 3, KNOWLEDGE_SIMILARITY, new FilterExpressionBuilder().eq("type", "KNOWLEDGE"),
+            "KNOWLEDGE");
+    }
+
+    private static String reference(List<Document> knowledge) {
+        return knowledge.stream().map(Document::getText).collect(Collectors.joining("\n\n"));
+    }
+
+    private String generate(String query, String reference, String extraInstructions) {
         var generated = chat.prompt()
-            .system(spec -> spec.text("{instructions}").param("instructions", systemPrompt + "\n" + answerConverter.getFormat()))
+            .system(spec -> spec.text("{instructions}")
+                .param("instructions", systemPrompt + "\n" + extraInstructions + "\n" + answerConverter.getFormat()))
             .user("""
             Nội dung tìm kiếm (đã lọc): %s
             Kiến thức tham khảo:
             %s
-            """.formatted(genericQuery, reference)).call().chatResponse();
+            """.formatted(query, reference)).call().chatResponse();
         var generation = generated == null || generated.getResults().isEmpty() ? null : generated.getResult();
         String finishReason = generation == null ? null : generation.getMetadata().getFinishReason();
         log.debug("Chatbot Gemini finishReason={}", finishReason);
@@ -221,40 +252,16 @@ public class AiChatbotService implements ChatbotService {
             answer = content == null || content.isBlank() ? null : answerConverter.convert(content);
         } catch (RuntimeException e) {
             log.debug("Chatbot bỏ câu trả lời AI vì không đọc được JSON (finishReason={})", finishReason);
-            return catalogResult(ids, criteria);
+            return null;
         }
-        if (answer == null || answer.answer() == null || answer.answer().isBlank()) {
-            log.debug("Chatbot bỏ câu trả lời AI vì nội dung rỗng");
-            return catalogResult(ids, criteria);
-        }
+        if (answer == null || answer.answer() == null || answer.answer().isBlank()) return null;
         String normalizedAnswer = RuleBasedChatbotService.normalize(answer.answer());
-        if (INTERNAL_LANGUAGE.matcher(normalizedAnswer).find()) {
-            return catalogResult(ids, criteria);
-        }
-        if (PRODUCT_CLAIM.matcher(normalizedAnswer).find()) {
-            log.debug("Chatbot bỏ câu trả lời AI vì có giá, tình trạng hàng hoặc đường dẫn");
-            return catalogResult(ids, criteria);
-        }
-        if (names.mentionsProduct(answer.answer())) {
-            log.debug("Chatbot bỏ câu trả lời AI vì nhắc tên hoặc mã sản phẩm cụ thể");
-            return catalogResult(ids, criteria);
-        }
-        var cards = eligibleProducts(ids, criteria);
-        if (requiresProducts && cards.isEmpty()) {
-            log.debug("Chatbot dùng câu trả lời rule vì không còn sản phẩm sau khi kiểm tra lại trong CSDL");
+        if (INTERNAL_LANGUAGE.matcher(normalizedAnswer).find() || PRODUCT_CLAIM.matcher(normalizedAnswer).find()
+                || catalog.names().mentionsProduct(answer.answer())) {
+            log.debug("Chatbot bỏ câu trả lời AI vì có nội dung nội bộ hoặc thông tin sản phẩm");
             return null;
         }
-        String message = cards.isEmpty() ? answer.answer() : answer.answer() + "\n" + criteria.filterSummary();
-        return new ChatResponse(message, cards, List.of(), "ai", explanation ? context : null, null);
-    }
-
-    private ChatResponse catalogResult(List<Long> ids, SearchCriteria criteria) {
-        var cards = eligibleProducts(ids, criteria);
-        if (cards.isEmpty()) {
-            log.debug("Chatbot chuyển sang rule.reply vì không có thẻ sản phẩm hợp lệ từ tìm kiếm vector");
-            return null;
-        }
-        return rule.catalogResults(cards, criteria);
+        return answer.answer();
     }
 
     private List<Document> search(String query, int topK, double threshold,
@@ -266,29 +273,6 @@ public class AiChatbotService implements ChatbotService {
                 results.stream().map(Document::getScore).toList());
         }
         return results;
-    }
-
-    private List<ChatProductResponse> eligibleProducts(List<Long> ids, SearchCriteria criteria) {
-        return recommendations.visibleChatProducts(ids, criteria::eligible).stream()
-            .map(ChatProductResponse::from).toList();
-    }
-
-    // Chỉ dùng cụm tư vấn đã soạn và từ danh mục công khai. Chỉ cụm tư vấn được gửi vào prompt.
-    private static String catalogQuery(String question, Set<String> catalogTerms) {
-        var phrases = CATALOG_PHRASE.matcher(question).results().map(match -> match.group());
-        var tokens = ChatCatalog.WORD.matcher(question).results().map(match -> match.group())
-            .filter(token -> !STOP_WORDS.contains(token) && !FILLER.contains(token))
-            .filter(token -> KEYBOARD_WORDS.contains(token) || catalogTerms.contains(token));
-        return Stream.concat(phrases, tokens).distinct().collect(Collectors.joining(" "));
-    }
-
-    private static boolean hasSubject(String query) {
-        return ChatCatalog.WORD.matcher(query).results().map(match -> match.group())
-            .anyMatch(token -> !STOP_WORDS.contains(token) && !FILLER.contains(token));
-    }
-
-    private static Set<String> words(String text) {
-        return Set.of(text.strip().split("\\s+"));
     }
 
     public record ChatAnswer(String answer) {}

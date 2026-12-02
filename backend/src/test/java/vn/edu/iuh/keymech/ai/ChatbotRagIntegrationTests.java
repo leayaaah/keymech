@@ -61,6 +61,7 @@ class ChatbotRagIntegrationTests {
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final AtomicBoolean PROVIDER_ERROR = new AtomicBoolean();
     private static final AtomicBoolean SLOW_CHAT = new AtomicBoolean();
+    private static final AtomicBoolean EMPTY_KNOWLEDGE = new AtomicBoolean();
     private static final AtomicReference<String> CHAT_BODY = new AtomicReference<>();
     private static final AtomicReference<String> ANSWER = new AtomicReference<>();
     private static final AtomicInteger QUERY_CALLS = new AtomicInteger();
@@ -70,6 +71,7 @@ class ChatbotRagIntegrationTests {
     private static final String UNRELATED_VALUES = "0,1," + String.join(",", Collections.nCopies(766, "0"));
     private static final String BORDERLINE_VALUES = "0.62,0.78460181," + String.join(",", Collections.nCopies(766, "0"));
     private static final String KNOWLEDGE_VALUES = "0.8,0,0.6," + String.join(",", Collections.nCopies(765, "0"));
+    private static final String TYPING_VALUES = "0.90,0,0.43588989," + String.join(",", Collections.nCopies(765, "0"));
     private static HttpServer gemini;
 
     @TestBean(name = "geminiClient", methodName = "fakeClient")
@@ -77,6 +79,7 @@ class ChatbotRagIntegrationTests {
 
     @Autowired WebApplicationContext context;
     @Autowired CatalogManagementService catalog;
+    @Autowired RuleBasedChatbotService rule;
     @Autowired JdbcTemplate jdbc;
 
     @DynamicPropertySource
@@ -100,6 +103,7 @@ class ChatbotRagIntegrationTests {
         mvc.perform(post(REINDEX).with(user("staff").roles("STAFF"))).andExpect(status().isForbidden());
         mvc.perform(post(REINDEX).with(user("customer").roles("CUSTOMER"))).andExpect(status().isForbidden());
         verifyCustomConversation(mvc);
+        verifyIntentRouting(mvc);
 
         CHAT_BODY.set(null);
         for (String message : List.of("bàn phím cơ phổ biến trên web", "bán chạy nhất", "hot nhất shop",
@@ -139,7 +143,8 @@ class ChatbotRagIntegrationTests {
         long categoryId = jdbc.queryForObject("SELECT id FROM categories WHERE slug = 'ban-phim-co'", Long.class);
         String fixtureName = "RAG Keychron " + UUID.randomUUID();
         long id = catalog.createProduct(product(categoryId, fixtureName, 1_500_000, 2)).id();
-        long borderlineId = catalog.createProduct(product(categoryId, "RAG Borderline", 1_600_000, 2)).id();
+        long borderlineId = catalog.createProduct(new StaffProductInput("RAG Borderline", categoryId, "Akko",
+            "75%", "Linear", BigDecimal.valueOf(1_600_000), 2, "Sản phẩm phục vụ kiểm thử", "USB", null)).id();
         long expensiveId = catalog.createProduct(product(categoryId, "RAG Keychron quá ngân sách", 2_700_000, 2)).id();
         long accessoryCategoryId = jdbc.queryForObject("SELECT id FROM categories WHERE slug = 'dung-cu-phu-kien'", Long.class);
         long accessoryId = catalog.createProduct(product(accessoryCategoryId, "RAG Keychron Kê tay", 250_000, 2)).id();
@@ -155,7 +160,7 @@ class ChatbotRagIntegrationTests {
         assertThat(CHAT_BODY.get()).contains("Nội dung tìm kiếm (đã lọc):");
         assertThat(CHAT_BODY.get().toLowerCase()).doesNotContain("andreaprivate", "rag keychron", "keychron", "2000000");
         assertThat(QUERY_CALLS.get()).isEqualTo(1);
-        assertThat(QUERY_INPUTS.get()).containsExactly("phim keychron 75%", "phim 75%");
+        assertThat(QUERY_INPUTS.get()).containsExactly("phim 75%");
         QUERY_CALLS.set(0);
         assertThat(chat(mvc, "Phím 75% dưới 2 triệu", null).path("mode").asString()).isEqualTo("ai");
         assertThat(QUERY_CALLS.get()).isEqualTo(1);
@@ -242,13 +247,21 @@ class ChatbotRagIntegrationTests {
             PROVIDER_ERROR.set(false);
         }
 
+        var completedComparison = comparedPair(mvc);
+        assertThat(completedComparison.path("mode").asString()).isEqualTo("ai");
+        var ruleComparison = rule.reply("K6 với K8 khác gì?");
+        assertThat(ruleComparison.mode()).isEqualTo("rule");
+        var ruleCards = JSON.readTree(JSON.writeValueAsBytes(ruleComparison.products()));
+        assertThat(completedComparison.path("products")).isEqualTo(ruleCards);
+        assertThat(completedComparison.path("answer").asString()).startsWith(ruleComparison.answer());
         CHAT_BODY.set(null);
         SLOW_CHAT.set(true);
         try {
             long started = System.nanoTime();
-            mvc.perform(post("/api/chat").contentType(MediaType.APPLICATION_JSON)
-                    .content("{\"message\":\"Layout 75% là gì?\"}"))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.mode").value("rule"));
+            var timedOut = comparedPair(mvc);
+            assertThat(timedOut.path("mode").asString()).isEqualTo("rule");
+            assertThat(timedOut.path("products")).isEqualTo(completedComparison.path("products"));
+            assertThat(completedComparison.path("answer").asString()).startsWith(timedOut.path("answer").asString());
             assertThat(CHAT_BODY.get()).isNotNull();
             assertThat(Duration.ofNanos(System.nanoTime() - started)).isLessThan(Duration.ofSeconds(11));
         } finally {
@@ -307,6 +320,81 @@ class ChatbotRagIntegrationTests {
         assertThat(chat(mvc, "Phím 65% dưới 2 triệu", followUp.path("context")).path("context").isNull()).isTrue();
     }
 
+    private void verifyIntentRouting(MockMvc mvc) throws Exception {
+        comparedPair(mvc);
+        var missing = intentChat(mvc, "So sánh giúp mình Keychron K8", null);
+        assertThat(missing.path("answer").asString()).contains("Keychron K8", "mẫu nào");
+        assertThat(missing.path("context").path("comparisonProductId").asLong()).isEqualTo(3);
+        assertThat(missing.path("products").size()).isZero();
+        var followUp = intentChat(mvc, "K6", missing.path("context"));
+        assertThat(followUp.path("intent").asString()).isEqualTo("compare");
+        assertThat(followUp.path("products").values().stream().map(card -> card.path("id").asInt()).toList())
+            .containsExactly(3, 2);
+        var unknown = intentChat(mvc, "So sánh K8 và Keychron K999", null);
+        assertThat(unknown.path("answer").asString()).contains("chưa xác minh").doesNotContain("K999");
+        assertThat(unknown.path("products").size()).isEqualTo(1);
+        var none = intentChat(mvc, "So sánh Keychron K998 với Keychron K999", null);
+        assertThat(none.path("answer").asString()).contains("chưa xác minh");
+        assertThat(none.path("products").size()).isZero();
+
+        int stock = jdbc.queryForObject("SELECT stock_quantity FROM products WHERE id = 3", Integer.class);
+        try {
+            jdbc.update("UPDATE products SET stock_quantity = 0 WHERE id = 3");
+            var soldOut = comparedPair(mvc);
+            assertThat(soldOut.path("products").path(1).path("inStock").asBoolean()).isFalse();
+            assertThat(soldOut.path("answer").asString()).contains("Hết hàng");
+        } finally {
+            jdbc.update("UPDATE products SET stock_quantity = ? WHERE id = 3", stock);
+        }
+
+        var known = intentChat(mvc, "phím 75% là gì, TestPrivatename?", null);
+        assertThat(known.path("mode").asString()).isEqualTo("ai");
+        assertThat(known.path("intent").asString()).isEqualTo("knowledge");
+        assertThat(known.path("products").size()).isZero();
+        assertThat(QUERY_INPUTS.get()).containsExactly("Layout 75% là gì?");
+        assertThat(CHAT_BODY.get()).doesNotContain("TestPrivatename");
+        var typing = intentChat(mvc, "Gõ tiếng Việt trên phím cơ thế nào?", null);
+        assertThat(typing.path("mode").asString()).isEqualTo("ai");
+        assertThat(typing.path("products").size()).isZero();
+        assertThat(QUERY_INPUTS.get()).containsExactly("Cách gõ tiếng Việt trên bàn phím cơ bằng Telex hoặc VNI");
+
+        EMPTY_KNOWLEDGE.set(true);
+        try {
+            var fallback = intentChat(mvc, "Gõ tiếng Việt trên phím cơ thế nào?", null);
+            assertThat(fallback.path("mode").asString()).isEqualTo("rule");
+            assertThat(fallback.path("intent").asString()).isEqualTo("knowledge");
+            assertThat(fallback.path("answer").asString()).contains("Telex hoặc VNI");
+            assertThat(fallback.path("products").size()).isZero();
+
+            fallback = intentChat(mvc, "Phím 75% dưới 2 triệu", null);
+            assertThat(fallback.path("mode").asString()).isEqualTo("rule");
+            assertThat(fallback.path("products").values().stream().map(card -> card.path("id").asInt()).toList())
+                .containsExactly(7, 8);
+        } finally {
+            EMPTY_KNOWLEDGE.set(false);
+        }
+    }
+
+    private JsonNode comparedPair(MockMvc mvc) throws Exception {
+        var result = intentChat(mvc, "K6 với K8 khác gì?", null);
+        assertThat(result.path("intent").asString()).isEqualTo("compare");
+        assertThat(result.path("products").values().stream().map(card -> card.path("id").asInt()).toList())
+            .containsExactly(2, 3);
+        assertThat(result.path("answer").asString()).contains("Keychron K6", "Keychron K8", "Linear", "Tactile",
+            "USB-C", "65%", "TKL", "1.990.000", "2.390.000");
+        return result;
+    }
+
+    private JsonNode intentChat(MockMvc mvc, String message, JsonNode previousContext) throws Exception {
+        var body = JSON.createObjectNode().put("message", message);
+        if (previousContext != null) body.set("context", previousContext);
+        return JSON.readTree(mvc.perform(post("/api/chat").with(request -> {
+                request.setRemoteAddr("192.0.2.46");
+                return request;
+            }).contentType(MediaType.APPLICATION_JSON).content(JSON.writeValueAsBytes(body)))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray());
+    }
+
     private JsonNode chat(MockMvc mvc, String message, JsonNode previousContext) throws Exception {
         var request = JSON.createObjectNode().put("message", message);
         if (previousContext != null) request.set("context", previousContext);
@@ -357,8 +445,11 @@ class ChatbotRagIntegrationTests {
                     String input = item.path("content").path("parts").path(0).path("text").asString();
                     if (!input.contains("\n")) queryInputs.add(input);
                     String embedding = UNRELATED_VALUES;
-                    if (input.startsWith("## ")) embedding = KNOWLEDGE_VALUES;
-                    else if (!input.contains("\n") || input.startsWith("RAG Keychron")) embedding = VALUES;
+                    if (input.startsWith("## Layout bàn phím")) embedding = VALUES;
+                    else if (input.startsWith("## Gõ tiếng Việt trên bàn phím cơ")) embedding = TYPING_VALUES;
+                    else if (input.startsWith("## ")) embedding = KNOWLEDGE_VALUES;
+                    else if (!input.contains("\n")) embedding = EMPTY_KNOWLEDGE.get() ? UNRELATED_VALUES : VALUES;
+                    else if (input.startsWith("RAG Keychron")) embedding = VALUES;
                     else if (input.startsWith("RAG Borderline")) embedding = BORDERLINE_VALUES;
                     embeddings.add("{\"values\":[" + embedding + "]}");
                 }
@@ -370,7 +461,8 @@ class ChatbotRagIntegrationTests {
             } else if (operation.endsWith(":embedContent")) {
                 QUERY_CALLS.incrementAndGet();
                 QUERY_INPUTS.set(List.of(JSON.readTree(request).path("content").path("parts").path(0).path("text").asString()));
-                send(exchange, 200, "{\"embedding\":{\"values\":[" + VALUES + "]}}");
+                String vector = EMPTY_KNOWLEDGE.get() ? UNRELATED_VALUES : VALUES;
+                send(exchange, 200, "{\"embedding\":{\"values\":[" + vector + "]}}");
             } else if (operation.endsWith(":generateContent")) {
                 CHAT_BODY.set(request);
                 if (SLOW_CHAT.get()) {
