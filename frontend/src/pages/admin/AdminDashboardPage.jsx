@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import adminCategoryApi from '../../api/adminCategoryApi';
+import chatApi from '../../api/chatApi';
 import Loading from '../../components/Loading';
 import ErrorState from '../../components/ErrorState';
 import { getFeatureErrorMessage } from '../../utils/apiError';
@@ -26,6 +27,8 @@ export function AdminDashboardPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
+  const [reindexing, setReindexing] = useState(false);
+  const [reindexMessage, setReindexMessage] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -49,6 +52,20 @@ export function AdminDashboardPage() {
       active = false;
     };
   }, [reloadKey]);
+
+  async function handleReindex() {
+    setReindexing(true);
+    setReindexMessage('');
+
+    try {
+      const { indexedDocuments } = await chatApi.reindex();
+      setReindexMessage(`Đã lập chỉ mục ${indexedDocuments} tài liệu.`);
+    } catch (err) {
+      setReindexMessage(getFeatureErrorMessage(err, 'Không thể cập nhật chỉ mục chatbot.'));
+    } finally {
+      setReindexing(false);
+    }
+  }
 
   const totalCustom = stats
     ? Object.values(stats.customRequestsByStatus || {}).reduce((sum, n) => sum + (n || 0), 0)
@@ -251,8 +268,25 @@ export function AdminDashboardPage() {
               </Link>
             </div>
           </section>
+        </>
+      )}
 
-          {/* Hàng 3: Phân bố Custom & Tóm tắt số liệu Hôm nay / Tháng này */}
+      <section className="km-panel" aria-labelledby="chatbot-maintenance">
+        <div className="km-panel-header">
+          <div>
+            <h2 id="chatbot-maintenance" className="km-panel-title">Bảo trì chatbot</h2>
+            <p className="km-panel-meta">Dùng sau khi nhập sản phẩm bằng SQL hoặc cập nhật tài liệu chatbot.</p>
+            <div role="status">{reindexMessage}</div>
+          </div>
+          <button type="button" className="km-btn km-btn-soft" onClick={handleReindex} disabled={reindexing}>
+            {reindexing ? 'Đang cập nhật…' : 'Cập nhật chỉ mục chatbot'}
+          </button>
+        </div>
+      </section>
+
+      {!loading && !error && stats && (
+        <>
+          {/* Phân bố Custom & Tóm tắt số liệu Hôm nay / Tháng này */}
           <div className="km-dashboard-split">
             <section className="km-panel" aria-labelledby="custom-stats">
               <div className="km-panel-header">
